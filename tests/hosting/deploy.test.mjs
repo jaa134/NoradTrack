@@ -1,182 +1,154 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 
-const root = "domains/jacob-alspaw.com/public_html/noradtrack";
-const header = "OBJECT_NAME,OBJECT_ID,EPOCH,NORAD_CAT_ID,MEAN_MOTION\n";
-const starter = header + "starter\n".repeat(1000);
-const live = header + "fresh\n".repeat(1200);
 const rules = readFileSync("hosting/htaccess.txt", "utf8");
-const read = (path) => readFileSync(path, "utf8");
-function write(path, value) {
+const header = "OBJECT_NAME,OBJECT_ID,EPOCH,NORAD_CAT_ID,MEAN_MOTION\n";
+
+function write(path, body) {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, value, { mode: 0o700 });
+  writeFileSync(path, body);
 }
 
-// Run the real rsync client and server in isolated folders. Replace the SSH
-// transport and HTTPS responses so tests never need network access or secrets.
-function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(), "noradtrack-"));
-  t.after(() => rmSync(dir, { force: true, recursive: true }));
-  const home = join(dir, "account");
-  const site = join(home, root);
-  const backup = join(home, ".noradtrack-backups/42-1");
-  const release = join(dir, ".output/public");
-  mkdirSync(site, { recursive: true });
-  symlinkSync(resolve("hosting"), join(dir, "hosting"));
-  const html = '<script src="/_nuxt/main.js"></script><link href="/_nuxt/main.css">buildId:"test-build"';
-  for (const name of ["index.html", "200.html", "404.html"]) write(join(release, name), html);
-  for (const name of ["main.js", "main.css", "predict-test.js", "propagation-test.js"])
-    write(join(release, "_nuxt", name), name);
-  write(join(release, "_nuxt/builds/latest.json"), '{"id":"test-build"}');
-  write(join(release, "data/active.csv"), starter);
-  write(join(dir, "public/data/active.csv"), starter);
-  write(join(release, ".htaccess"), rules);
-  write(
-    join(dir, "ssh"),
-    `#!/bin/bash
-set -eu
-[[ $1 == -F ]]
-case "$3" in
-  -MNf)
-    grep -q 'StrictHostKeyChecking yes' "$2"
-    echo connect >> "$ACCOUNT/connections"
-    if [[ "$FAIL" == key ]]; then echo "Host key verification failed" >&2; exit 255; fi
-    if [[ "$FAIL" == retry && $(wc -l < "$ACCOUNT/connections") -lt 2 ]]; then echo "Connection timed out" >&2; exit 255; fi
-    exit 0 ;;
-  noradtrack)
-    shift 3
-    cd "$ACCOUNT"
-    if [[ "$1" == rsync ]]; then exec "$@"; fi
-    exec bash -c "$*" ;;
-  *) exit 98 ;;
-esac
-`,
-  );
-  write(join(dir, "sleep"), "#!/bin/bash\nexit 0\n");
-  write(
-    join(dir, "offline.mjs"),
-    `
-    import { readFileSync } from "node:fs";
-    import { join } from "node:path";
-    globalThis.fetch = async ({ pathname }) => {
-      if (process.env.FAIL === "live") process.exit(27);
-      const file = pathname === "/" ? "index.html" : pathname;
-      return new Response(readFileSync(join(process.env.ACCOUNT, process.env.HOSTINGER_SITE_PATH, file)));
-    };
-  `,
-  );
-  let attempt = 0;
-  function run(mode = "publish", fail = "") {
-    const result = spawnSync("bash", ["hosting/deploy.sh", mode], {
-      cwd: dir,
+// Exercise the real publisher against a local bare remote, including the first
+// release where production doesn't exist yet. Never contact GitHub or Hostinger.
+function checkout(t) {
+  const dir = mkdtempSync(join(tmpdir(), "noradtrack-release-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const remote = join(dir, "remote.git");
+  const cwd = join(dir, "source");
+  const release = join(cwd, ".output/public");
+  const output = join(dir, "outputs");
+  const env = {
+    PATH: process.env.PATH,
+    HOME: dir,
+    GIT_AUTHOR_NAME: "Test",
+    GIT_AUTHOR_EMAIL: "test@example.com",
+    GIT_COMMITTER_NAME: "Test",
+    GIT_COMMITTER_EMAIL: "test@example.com",
+    GITHUB_OUTPUT: output,
+  };
+  const git = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
+  mkdirSync(cwd);
+  git("init", "-q", "--bare", "-b", "main", remote);
+  git("init", "-q", "-b", "main");
+  git("remote", "add", "origin", "file://" + remote);
+  cpSync("hosting", join(cwd, "hosting"), { recursive: true });
+  write(join(cwd, ".gitignore"), ".output/\n");
+  write(join(cwd, "package.json"), "{}");
+  const html = '<script src="/_nuxt/main.js"></script><link href="/_nuxt/main.css">buildId:"build1"';
+  const files = {
+    ".htaccess": rules,
+    "index.html": html,
+    "404.html": html,
+    "200.html": html,
+    "data/active.csv": header + "starter\n".repeat(1000),
+    "_nuxt/builds/latest.json": '{"id":"build1"}',
+    "_nuxt/main.js": "console.log(1)",
+    "_nuxt/main.css": "body{}",
+    "_nuxt/propagation-test.js": "position",
+    "_nuxt/predict-test.js": "forecast",
+    "textures/earth-1024.webp": "imagery",
+  };
+  for (const [file, body] of Object.entries(files)) {
+    write(join(release, file), body);
+    if (file.startsWith("data/") || file.startsWith("textures/")) write(join(cwd, "public", file), body);
+  }
+  git("add", ".");
+  git("commit", "-qm", "Source");
+  git("push", "-q", "origin", "HEAD:main");
+  const publish = (sha = git("rev-parse", "HEAD")) => {
+    rmSync(output, { force: true });
+    return spawnSync("bash", ["hosting/publish-production.sh"], {
+      cwd,
+      env: { ...env, GITHUB_SHA: sha },
       encoding: "utf8",
       timeout: 15000,
-      env: {
-        PATH: dir + ":" + process.env.PATH,
-        NODE_OPTIONS: "--import=./offline.mjs",
-        TMPDIR: dir,
-        ACCOUNT: home,
-        FAIL: fail,
-        HOSTINGER_HOST: "test-host",
-        HOSTINGER_USER: "test-user",
-        HOSTINGER_PORT: "65002",
-        HOSTINGER_KEY: "test-private-key",
-        HOSTINGER_KNOWN_HOSTS: "test-host-key",
-        HOSTINGER_SITE_PATH: root,
-        GITHUB_RUN_ID: "42",
-        GITHUB_RUN_ATTEMPT: String(++attempt),
-      },
     });
-    if (result.error) throw result.error;
-    const output = result.stdout + result.stderr;
-    assert.doesNotMatch(output, /test-private-key|test-host-key/);
-    assert(!readdirSync(dir).some((entry) => entry.startsWith("tmp.")));
-    return { status: result.status, output };
-  }
-  return { run, site, home, release, backup };
+  };
+  const production = (...args) => git("--git-dir", remote, ...args, "production");
+  return { git, publish, production, files, release, output, remote };
 }
 
-test("refuse unsupported modes and links into a different site", (t) => {
-  const { run, site, home } = fixture(t);
-  assert.equal(run("delete").status, 2);
-  assert(!existsSync(join(home, "connections")));
-  symlinkSync(home, join(site, "data"));
-  assert.notEqual(run().status, 0);
-  assert(!existsSync(join(home, ".noradtrack-backups")));
+test("production starts with only the verified static files and no source history", (t) => {
+  const { git, publish, production, files, output, remote } = checkout(t);
+  const source = git("rev-parse", "HEAD");
+  const result = publish();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(output, "utf8").trim(), "first_release=true");
+  assert.deepEqual(production("ls-tree", "-r", "--name-only").split("\n"), Object.keys(files).sort());
+  assert.equal(production("log", "-1", "--format=%P"), "");
+  assert.match(production("log", "-1", "--format=%B"), new RegExp(source));
+  assert.equal(git("--git-dir", remote, "show", "production:.htaccess"), rules.trim());
+  assert.equal(git("status", "--porcelain"), "");
+  assert.equal(git("rev-parse", "HEAD"), source);
 });
 
-test("the preview retries a timeout without uploading or backing up files", (t) => {
-  const { run, site, home } = fixture(t);
-  const result = run("check-connection", "retry");
-  assert.equal(result.status, 0, result.output);
-  assert.equal(read(join(home, "connections")), "connect\nconnect\n");
-  assert.deepEqual(readdirSync(site), []);
-  assert(!existsSync(join(home, ".noradtrack-backups")));
+test("a repeat is a no-op and a new release appends history and drops obsolete chunks", (t) => {
+  const { publish, production, release, output } = checkout(t);
+  const chunk = join(release, "_nuxt/old.js");
+  write(chunk, "old");
+  assert.equal(publish().status, 0);
+  const first = production("rev-parse");
+  assert.equal(publish().status, 0);
+  assert(!existsSync(output));
+  assert.equal(production("rev-parse"), first);
+  rmSync(chunk);
+  const result = publish();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(production("log", "-1", "--format=%P"), first);
+  assert(!production("ls-tree", "-r", "--name-only").includes("old.js"));
+  assert(!existsSync(output));
 });
 
-test("a host key mismatch fails immediately", (t) => {
-  const { run, home } = fixture(t);
-  assert.equal(run("publish", "key").status, 255);
-  assert.equal(read(join(home, "connections")), "connect\n");
+test("a mismatched checkout or outdated main cannot publish", (t) => {
+  const { git, publish, production } = checkout(t);
+  assert.equal(publish().status, 0);
+  const previous = production("rev-parse");
+  assert.match(publish("wrong").stderr, /differs from the tested commit/);
+  git("commit", "-qm", "Newer source", "--allow-empty");
+  git("push", "-q", "origin", "HEAD:main");
+  git("checkout", "-q", "--detach", "HEAD~");
+  assert.match(publish().stderr, /newer commit/);
+  assert.equal(production("rev-parse"), previous);
 });
 
-test("a fresh site gets one catalog and one block of cache rules across releases", (t) => {
-  const { run, site, release } = fixture(t);
-  const result = run();
-  assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /Verified the live homepage/);
-  assert.equal(read(join(site, "data/active.csv")), starter);
-  write(join(site, "data/active.csv"), live);
-  write(join(release, "_nuxt/predict-test.js"), "updated");
-  const second = run();
-  assert.equal(second.status, 0, second.output);
-  assert.equal(read(join(site, "data/active.csv")), live);
-  assert.equal(read(join(site, "_nuxt/predict-test.js")), "updated");
-  assert.equal(read(join(site, ".htaccess")).split("# BEGIN NoradTrack").length, 2);
+test("an existing source branch is never replaced with a static build", (t) => {
+  const { git, publish, production } = checkout(t);
+  git("push", "-q", "origin", "HEAD:production");
+  assert.match(publish().stderr, /contains source code/);
+  assert.equal(production("rev-parse"), git("rev-parse", "HEAD"));
 });
 
-test("publish preserves existing rules and files, with a private backup outside both sites", (t) => {
-  const { run, site, backup, release } = fixture(t);
-  write(join(site, ".htaccess"), "# custom\n" + rules);
-  write(join(site, "index.html"), "old");
-  write(join(site, "keep.txt"), "keep");
-  write(join(site, "data/active.csv"), live);
-  const result = run();
-  assert.equal(result.status, 0, result.output);
-  assert.equal(read(join(site, "index.html")), read(join(release, "index.html")));
-  assert.equal(read(join(site, "data/active.csv")), live);
-  assert.equal(read(join(site, "keep.txt")), "keep");
-  assert.equal(read(join(site, ".htaccess")), "# custom\n# BEGIN NoradTrack\n" + rules + "# END NoradTrack\n");
-  assert.equal(read(join(backup, "index.html")), "old");
-  assert(!existsSync(join(backup, "data/active.csv")));
-});
-
-test("invalid server rule markers stop before publication", (t) => {
-  const { run, site, home } = fixture(t);
-  write(join(site, ".htaccess"), "# BEGIN NoradTrack\n");
-  assert.notEqual(run().status, 0);
-  assert(!existsSync(join(home, ".noradtrack-backups")));
-});
-
-test("failed live verification restores replaced assets, settings and homepage, leaving fresh data alone", (t) => {
-  const { run, site } = fixture(t);
-  for (const path of ["index.html", ".htaccess", "_nuxt/main.js"]) write(join(site, path), "original");
-  write(join(site, "data/active.csv"), live);
-  const result = run("publish", "live");
-  assert.equal(result.status, 27, result.output);
-  for (const path of ["index.html", ".htaccess", "_nuxt/main.js"]) assert.equal(read(join(site, path)), "original");
-  assert.equal(read(join(site, "data/active.csv")), live);
+test("server secrets, altered rules, symlinks and incomplete releases fail before publication", (t) => {
+  const { publish, release, production } = checkout(t);
+  assert.equal(publish().status, 0);
+  const first = production("rev-parse");
+  for (const file of [".env", "_nuxt/.hidden/file.js", "update-catalog.php", ".htaccess"]) {
+    write(join(release, file), "unapproved");
+    assert.notEqual(publish().status, 0);
+    rmSync(join(release, file.startsWith("_nuxt/") ? "_nuxt/.hidden" : file), { recursive: true });
+  }
+  write(join(release, ".htaccess"), rules);
+  const link = join(release, "textures/linked.webp");
+  symlinkSync("earth-1024.webp", link);
+  assert.notEqual(publish().status, 0);
+  rmSync(link);
+  for (const file of [
+    "data/active.csv",
+    "_nuxt/predict-test.js",
+    "_nuxt/propagation-test.js",
+    "_nuxt/main.js",
+    "textures/earth-1024.webp",
+  ]) {
+    const path = join(release, file);
+    const original = readFileSync(path);
+    rmSync(path);
+    assert.notEqual(publish().status, 0);
+    write(path, original);
+  }
+  assert.equal(production("rev-parse"), first);
 });

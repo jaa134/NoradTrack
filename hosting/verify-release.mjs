@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
-const release = ".output/public";
+const release = resolve(process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? ".output/public");
 const read = (file) => readFileSync(join(release, file));
 const pages = ["index.html", "200.html", "404.html"];
 const files = new Set();
 for (const entry of readdirSync(release, { recursive: true, withFileTypes: true })) {
+  const path = relative(release, join(entry.parentPath, entry.name)).replaceAll("\\", "/");
+  assert(
+    !entry.isSymbolicLink() && (path === ".htaccess" || !entry.name.startsWith(".")),
+    `Unsafe release path ${path}`,
+  );
   if (entry.isDirectory()) continue;
-  const path = join(entry.parentPath, entry.name)
-    .slice(release.length + 1)
-    .replaceAll("\\", "/");
   // The archive includes hidden files for .htaccess. Only ship the static site.
   const asset = /^(?:_nuxt\/[\w/-]+[\w.-]*\.(?:js|css|json|woff2)|textures\/[\w/-]+\.webp)$/;
   assert(
@@ -67,15 +69,16 @@ async function verifyLive() {
 }
 
 if (process.argv.includes("--live")) {
-  for (let attempt = 1; ; attempt++) {
+  const deadline = Date.now() + 180_000;
+  for (;;) {
     try {
       await verifyLive();
       console.log("Verified the live homepage, entry files, workers and catalog.");
       break;
     } catch (error) {
-      if (attempt >= 3) throw error;
-      console.warn(`Live check failed (${error.message}). Retrying in 5 seconds.`);
-      await wait(5000);
+      if (Date.now() >= deadline) throw error;
+      console.warn(`Live check failed (${error.message}). Retrying in 10 seconds.`);
+      await wait(10000);
     }
   }
 }

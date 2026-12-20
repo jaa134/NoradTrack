@@ -1,23 +1,44 @@
 # Publishing NoradTrack to Hostinger
 
-[GitHub Actions](https://github.com/jaa134/NoradTrack/actions/workflows/ci.yml) builds the static explorer for [noradtrack.jacob-alspaw.com](https://noradtrack.jacob-alspaw.com/). The [deployment script](deploy.sh) targets only `~/domains/jacob-alspaw.com/public_html/noradtrack/`. The parent folder serves the portfolio. The catalog refresh runs independently on Hostinger.
+[GitHub Actions](https://github.com/jaa134/NoradTrack/actions/workflows/ci.yml) · [Release history](https://github.com/jaa134/NoradTrack/commits/production/) · [Live site](https://noradtrack.jacob-alspaw.com/)
 
-## Connect GitHub once
+Develop on `main`. Hostinger follows `production`, an independent branch containing the tested static site, public cache rules and starter satellite catalog. Keep the source, private updater and hosting credentials out of that branch. Never merge the branches.
 
-1. Keep a full backup of the existing site. In [hPanel](https://hpanel.hostinger.com/websites), confirm the document root matches [the configured subdomain](site.sh), enable SSH access and locate the SSH details and server fingerprints.
-2. From the repository root on macOS or Linux with OpenSSH and [GitHub CLI](https://cli.github.com/) installed, run `bash hosting/setup-hostinger.sh`. Sign into GitHub as the repository owner if prompted. Enter the SSH host, port and username from hPanel.
-3. In hPanel, add the **public key** printed by the helper. Check the server fingerprint against hPanel before accepting it. Stop if they differ.
-4. The helper checks SSH, rsync and the destination folder. It enables automatic releases and requests a publish from `main` if the workflow is already there. Follow the **Hostinger** job in Actions.
+## Connect the subdomain
 
-The helper restricts the `production` environment to `main`. It stores five environment secrets, `HOSTINGER_HOST`, `HOSTINGER_PORT`, `HOSTINGER_USER`, `HOSTINGER_KEY` (a dedicated private key) and `HOSTINGER_KNOWN_HOSTS` (the verified server key). Only the deployment step receives them. Keep credentials out of source control and logs. The account may also have access to other sites, so review workflow and deployment script changes before merging. For key rotation, run the helper again and remove the previous public key from hPanel after a successful release.
+1. Wait for the first [production release](https://github.com/jaa134/NoradTrack/tree/production). Back up the current subdomain files, any custom server rules and the latest valid `data/active.csv` before connecting Git. Hostinger can replace the contents of its target directory.
+2. **Check the two website roots.** The existing NoradTrack folder is `~/domains/jacob-alspaw.com/public_html/noradtrack/`. The portfolio deploys to its parent, `public_html`. If a portfolio release replaces that whole tree, it can remove the subdomain. Use a separate website root outside the portfolio deployment directory where possible. Confirm that the selected root serves `noradtrack.jacob-alspaw.com` and that the two deployments cannot overwrite each other before continuing.
+3. In [hPanel](https://hpanel.hostinger.com/websites), manage the NoradTrack site and open **Advanced → Git**. Follow [Hostinger’s Git instructions](https://www.hostinger.com/support/1583302-how-to-deploy-a-git-repository-in-hostinger/) to grant access to this repository. Leave the portfolio's connection intact.
+4. Use the settings below. Choose **Deploy**, confirm the commit in **All deployments** and open the live site. Set up the [private catalog job](#scheduled-data-refresh) separately.
 
-## Releases and recovery
+| Setting              | Value                                                                                                                 |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| GitHub repository    | `jaa134/NoradTrack`                                                                                                   |
+| Branch               | `production`                                                                                                          |
+| Source directory     | `./`                                                                                                                  |
+| Website root         | The folder serving **only** NoradTrack. The original path relative to `jacob-alspaw.com` is `public_html/noradtrack`. |
+| Automatic deployment | On                                                                                                                    |
 
-- Pushes and pull requests run the application, browser, catalog and deployment tests. On `main`, the workflow saves the tested site for seven days, including the hidden `.htaccess` file. A release downloads that archive and checks that `main` still points to the tested commit.
-- Pushes to `main` publish when the [repository variable](https://github.com/jaa134/NoradTrack/settings/variables/actions) `HOSTINGER_AUTO_DEPLOY` is `true`. Set it to `false` to pause automatic releases. Other branches and pull requests cannot publish.
-- In **Actions → CI → Run workflow**, choose `main`. Select `checks-only` to test, `check-connection` to also preview the transfer without writing to the site, or `publish` to release even while automatic releases are paused.
-- Deployments run one at a time. The job retries transient SSH connection failures before any writes. It uploads assets first, seeds `data/active.csv` only when absent, then publishes the merged `.htaccess` and homepage. Unrelated files and older hashed assets stay in place. Keep server-specific settings outside the NoradTrack markers.
-- The live check verifies the new homepage, entry script and styles, both workers and a populated catalog. If the upload or check fails, the job attempts to restore overwritten files from `~/.noradtrack-backups/<run-id>-<attempt>/`. A lost connection can prevent recovery. Check the log before retrying. These backups omit new files and the live catalog. Remove obsolete backups as needed and retain a separate full backup.
+## What runs on each release
+
+- The [workflow](../.github/workflows/ci.yml) checks source pushes and pull requests. It tests the app, browser flows, catalog updater and publisher. On `main` it saves the tested static site for seven days.
+- The publish job downloads the same archive and [verifies it](verify-release.mjs) again, including the exact public `.htaccess`. The [publisher](publish-production.sh) checks that `main` still matches the tested commit, skips identical trees and appends each new build to `production`. Only this job has write access. It uses GitHub’s job token. No Hostinger credentials are required in GitHub.
+- Hostinger pulls updates to `production`. The first run creates the branch so you can connect it in hPanel. Starting with the next publish, CI waits about three minutes for the live homepage, JavaScript, styles, both workers and catalog. If verification fails, the release stays in Git for inspection.
+- Set the [repository variable](https://github.com/jaa134/NoradTrack/settings/variables/actions) `HOSTINGER_AUTO_DEPLOY` to `true` to publish successful pushes to `main` or `false` to pause. In **Actions → CI → Run workflow** on `main`, choose `checks-only` or `publish`. Manual publishing works while automatic publication is paused. Keep the `production` environment restricted to `main`.
+- Pushes to `production` skip CI. A direct change to that branch can still trigger Hostinger.
+
+## Verification and recovery
+
+If GitHub published but the site hasn't updated, compare the release commit with **All deployments** in hPanel. Check the selected branch, subdomain root, automatic deployment and caches. Use **Redeploy** to pull the existing release again. From the main checkout, verify the live site against the latest release without publishing anything.
+
+```bash
+git fetch origin production
+release=$(mktemp -d)
+git archive origin/production | tar -x -C "$release"
+node hosting/verify-release.mjs "$release" --live
+```
+
+To roll back, revert the source change on `main` and let the checks run again. For an urgent rollback, pause automatic publication from `main`, wait for active jobs to finish and use a separate checkout of `production`. Review the previous release, revert the latest release commit with `git revert --no-edit HEAD` and push normally. Fix `main` before resuming automatic releases. Avoid force pushes. Release history only covers generated files.
 
 ## Manual upload
 
@@ -41,9 +62,9 @@ The optional NASA daily cloud layer is separate from the orbital catalog. It use
 
 ## Scheduled data refresh
 
-Place update-catalog.php in a writable private directory outside public_html. The script expects PHP CLI 8.1 or newer with cURL and ctype. For this subdomain, pass the absolute path to its data directory as the first argument. The parent of the subdomain folder serves the portfolio, so keep the script outside both sites. The job requires write access to that directory.
+Install the current [updater](update-catalog.php) in a writable private directory outside both websites. It needs PHP CLI 8.1 or newer with cURL and ctype. Pass the absolute path to the subdomain’s writable `data` directory as its first argument.
 
-In hPanel, choose the site's Cron Jobs section. Use one job every two hours, for example at minute 17 of every even hour, in UTC. Select the PHP option and the private script if it is next to public_html. A custom command is another option when supplying explicit paths. Substitute the hosting account's actual paths in this example.
+If you already have a validated catalog, save a copy beside the updater as `catalog-latest.csv` before switching to Git. In hPanel, use a single cron job every five minutes to check for an overwritten or missing CSV. A local restore uses the private copy and can take up to one cron interval after a deployment. The updater still contacts CelesTrak at most once every two hours. Adjust the example paths to match the account and actual website root.
 
 ```sh
 php /home/ACCOUNT/domains/jacob-alspaw.com/update-catalog.php /home/ACCOUNT/domains/jacob-alspaw.com/public_html/noradtrack/data
@@ -51,15 +72,16 @@ php /home/ACCOUNT/domains/jacob-alspaw.com/update-catalog.php /home/ACCOUNT/doma
 
 The job requests a compressed CSV and checks the header, required numeric fields, unique positive identifiers, UTC dates and orbital ranges. It requires at least 1,000 records. A replacement must retain at least 90% of the previous count and its median orbit epoch may move back at most six hours. Invalid updates leave the existing file in place. A successful update replaces the file by a same-directory rename.
 
-Keep three small files private beside the script.
+Keep these files private beside the script.
 
 | File                   | Use                                                                                                                                                                                                        |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `catalog-latest.csv`   | Keeps the last validated public catalog outside the deployment folder so a Git release cannot erase the only copy.                                                                                         |
 | `catalog-refresh.time` | Records the last attempt before downloading. The lock prevents overlapping jobs and the timestamp blocks attempts less than two hours apart.                                                               |
 | `catalog-success.json` | Records the successful run time in UTC, record count and median orbit epoch in Unix milliseconds. Failed attempts leave this record unchanged.                                                             |
 | `catalog-review.txt`   | Pauses the job after a non-200 HTTP response. Inspect the status, cron output and [CelesTrak usage policy](https://celestrak.org/usage-policy.php). Resolve the issue before removing this file to resume. |
 
-If the connection fails without an HTTP response, the next eligible scheduled run can try again. An incomplete transfer never replaces the catalog. Keep the regular two-hour schedule. If the existing file itself fails validation, replace it with a known good copy before the next scheduled run.
+If the connection fails without an HTTP response, the next eligible scheduled run can try again. An incomplete transfer never replaces the catalog. If the private copy fails validation, replace it with a known good copy before the next scheduled run.
 
 Verify the first cron output reports an updated record count. Compare `catalog-success.json` and the modification time of `data/active.csv`. In About, the last successful check shows when this browser last validated the catalog. The median orbit epoch measures the age of the underlying data. The browser checks for updates on startup and every two hours while open. Hosting-specific permissions and PHP availability have not been verified inside your account.
 

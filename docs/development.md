@@ -49,7 +49,7 @@ Use PascalCase for types, `import type` or inline `type` for type imports, and d
 
 ## Deployment tests
 
-Run `npm run test:deploy` on macOS or Linux with Bash and rsync. These tests perform real file transfers between temporary directories and simulate SSH and the public website. They exercise the preview, first upload, repeated releases, backups and rollback without using hosting credentials. After `npm run build`, run `node hosting/verify-release.mjs` to check the files that [CI](../.github/workflows/ci.yml) packages. The [Hostinger guide](../hosting/README.md) covers the production environment and live checks.
+Run `npm run test:deploy` on macOS or Linux with Bash and Git. These tests use temporary Git repositories to exercise the first production commit, repeat releases, history preservation, stale builds and invalid artifacts. They need no network access or hosting credentials. After `npm run build`, run `node hosting/verify-release.mjs` to check the files that [CI](../.github/workflows/ci.yml) packages. The [Hostinger guide](../hosting/README.md) covers the production environment and live checks.
 
 ## Playwright tests
 

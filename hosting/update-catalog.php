@@ -97,13 +97,41 @@ function downloadCatalog(): array
     return [curl_getinfo($client, CURLINFO_RESPONSE_CODE), $body, curl_error($client)];
 }
 
+// A Git deployment can replace the public CSV with the build's older seed.
+// Reconcile the two copies locally, even during the download cooldown or a hold.
+function recoverCatalog(string $target, string $saved): void
+{
+    if (!is_file($saved)) return;
+    $backup = (string) file_get_contents($saved);
+    if (is_file($target)) {
+        $current = (string) file_get_contents($target);
+        if ($current === $backup) return;
+    }
+    $previous = inspectCatalog($backup);
+    if (isset($current)) {
+        try {
+            $public = inspectCatalog($current);
+        } catch (RuntimeException) {
+            $public = null;
+        }
+        if ($public && $public['epoch'] >= $previous['epoch'] &&
+            $public['count'] >= $previous['count'] * MIN_RETAINED) {
+            publishFile($saved, $current, 0600);
+            return;
+        }
+    }
+    publishFile($target, $backup, 0644);
+}
+
 function refreshCatalog(string $directory, string $private, int $now, callable $download): string
 {
     $target = $directory . '/active.csv';
+    $saved = $private . '/catalog-latest.csv';
     $hold = $private . '/catalog-review.txt';
     $lock = fopen($private . '/catalog-refresh.time', 'c+');
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) throw new RuntimeException('Could not lock catalog refresh.');
     try {
+        recoverCatalog($target, $saved);
         if (is_file($hold)) throw new RuntimeException('Review catalog-review.txt before resuming.');
         if ($now - (int) trim(stream_get_contents($lock)) < REFRESH_INTERVAL) return 'Refresh not due.';
         $previous = is_file($target) ? inspectCatalog((string) file_get_contents($target)) : null;
@@ -121,6 +149,7 @@ function refreshCatalog(string $directory, string $private, int $now, callable $
             throw new RuntimeException('Incomplete transfer. Will retry at the next scheduled refresh. ' . $error);
         }
         $stamp = inspectCatalog($body, $previous);
+        publishFile($saved, $body, 0600);
         publishFile($target, $body, 0644);
         $success = ['updatedAt' => gmdate('c', $now)] + $stamp;
         publishFile($private . '/catalog-success.json', json_encode($success, JSON_THROW_ON_ERROR) . "\n", 0600);

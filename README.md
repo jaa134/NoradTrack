@@ -26,7 +26,7 @@ Open the local address printed by Nuxt. Try searching for `25544` to follow the 
 | `npm run test:coverage` | Measure TypeScript coverage and generate an HTML report.                    |
 | `npm run test:e2e`      | Run browser flows, accessibility, visual regression and performance checks. |
 | `npm run test:catalog`  | Exercise the offline PHP updater with synthetic data.                       |
-| `npm run test:deploy`   | Rehearse publishing and recovery locally with temporary files.              |
+| `npm run test:deploy`   | Test production releases against a temporary Git repository.                |
 | `npm run build`         | Generate the static site in `.output/public/`.                              |
 | `npm run preview`       | Serve the latest build locally.                                             |
 
@@ -51,6 +51,6 @@ Nuxt, Vue and TypeScript power the app. Pinia coordinates the views. Three.js re
 
 ## Deployment and accuracy
 
-[GitHub Actions](https://github.com/jaa134/NoradTrack/actions/workflows/ci.yml) checks each push and pull request. Once connected, successful builds on `main` publish the tested static files to Hostinger and preserve the live satellite catalog. See the [Hostinger guide](hosting/README.md) for setup, release controls, recovery and scheduled catalog updates.
+[GitHub Actions](https://github.com/jaa134/NoradTrack/actions/workflows/ci.yml) checks source pushes and pull requests. Successful releases from `main` publish the verified static site to [`production`](https://github.com/jaa134/NoradTrack/tree/production). Hostinger’s Git integration deploys that branch. See the [Hostinger guide](hosting/README.md) for setup, release controls, recovery and scheduled catalog updates.
 
 Positions and passes are estimates. The bundled catalog is a snapshot from 19 December 2026. Accuracy depends on the age of the orbital records and satellite maneuvers. See [calculation limits](docs/calculations.md) and [imagery and data credits](docs/calculations.md#credits).
