@@ -134,9 +134,6 @@ export function recentLaunches(index: Map<number, RecordEntry>) {
     .slice(0, 3)
     .map((k) => groups.get(k)!);
 }
-export function clock(t: number) {
-  return new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-}
 export function countdown(ms: number) {
   if (ms <= 0) return "In progress";
   const sec = Math.ceil(ms / 1000),

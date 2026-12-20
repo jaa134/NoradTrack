@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { satelliteName, timestamp } from "../lib/display";
   import { PhX, PhStar, PhCrosshair, PhArrowRight, PhLink, PhRocketLaunch, PhBinoculars } from "@phosphor-icons/vue";
   import { useTracker } from "../stores/tracker";
   import { compass, illumination, sunAt } from "../lib/orbit";
@@ -27,7 +28,13 @@
 </script>
 <template>
   <template v-if="s.selectedInfo">
-    <h1>{{ s.selectedInfo.name }}</h1>
+    <h1>{{ satelliteName(s.selected, s.selectedInfo.name) }}</h1>
+    <small
+      v-if="s.selectedInfo.name !== satelliteName(s.selected, s.selectedInfo.name)"
+      class="catalog-name"
+    >
+      {{ s.selected === 25544 ? "International Space Station · " : "" }}{{ s.selectedInfo.name }}
+    </small>
     <small>NORAD {{ s.selected }} · {{ s.selectedInfo.code }}</small>
     <div class="pair">
       <button @click="s.toggleSaved(s.selected)">
@@ -70,7 +77,7 @@
     >
       Orbit older than three days. Timing may have shifted.
     </p>
-    <small>Orbit epoch · {{ new Date(s.selectedInfo.epoch).toLocaleString() }}</small>
+    <small>Orbit epoch · {{ timestamp(s.selectedInfo.epoch) }}</small>
     <div
       v-if="s.place"
       class="pair"

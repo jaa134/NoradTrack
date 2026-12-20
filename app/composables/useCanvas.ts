@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, watch, type Ref } from "vue";
+import { onBeforeUnmount, watchPostEffect, type Ref } from "vue";
 import { frameScheduler } from "../rendering/frameScheduler";
 
 type Surface = { ctx: CanvasRenderingContext2D; w: number; h: number };
@@ -26,19 +26,14 @@ export function useCanvas(
     ctx.clearRect(0, 0, w, h);
     paint({ ctx, w, h });
   });
-  let observer: ResizeObserver | undefined;
-  function observe() {
-    observer?.disconnect();
-    observer = new ResizeObserver(request);
+  // Cards can appear or be replaced while the same canvas stays mounted.
+  watchPostEffect((cleanup) => {
+    const observer = new ResizeObserver(request);
     for (const el of [surface.value, ...extra()]) if (el) observer.observe(el);
+    cleanup(() => observer.disconnect());
     request();
-  }
-  onMounted(observe);
-  watch(surface, observe, { flush: "post" });
-  onBeforeUnmount(() => {
-    observer?.disconnect();
-    dispose();
   });
+  onBeforeUnmount(dispose);
   return request;
 }
 export type { Surface };

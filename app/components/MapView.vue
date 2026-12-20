@@ -9,7 +9,8 @@
   import { narrowWidth } from "../rendering/viewport";
   import { normal } from "../lib/orbit";
   import { textureURL } from "../rendering/terrain";
-  import { horizonLine, shadeMap, trailTint } from "../rendering/mapLayers";
+  import { satelliteName } from "../lib/display";
+  import { pinLabel, horizonLine, shadeMap, trailTint } from "../rendering/mapLayers";
   import { useTracker } from "../stores/tracker";
   const s = useTracker(),
     target = ref<HTMLDivElement>(),
@@ -49,7 +50,9 @@
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const duration = (n: number) => (reduced.matches ? 0 : n);
     let wasMoved = false;
+    let pendingFocus = false;
     const touched = () => {
+      pendingFocus = false;
       wasMoved = true;
     };
     map.on("pointerdrag", touched);
@@ -60,6 +63,7 @@
     const motion = runners.value!,
       moving = motion.getContext("2d")!;
     let pathPixel: ((lon: number, lat: number) => [number, number]) | undefined;
+    let pinBoxes: ReturnType<typeof pinLabel>[] = [];
     function animate() {
       moving.clearRect(0, 0, motion.width, motion.height);
       if (!pathPixel || !s.showPath || s.power || !s.rate || s.panel || reduced.matches || document.hidden) return;
@@ -71,6 +75,8 @@
           next = s.path[j + 1]!;
         if (Math.abs(next.lon - pt.lon) > 180) continue;
         const [a, b] = pathPixel(pt.lon + (next.lon - pt.lon) * f, pt.lat + (next.lat - pt.lat) * f);
+        if (pinBoxes.some((box) => box && Math.abs(a - box.x) < box.width / 2 + 4 && Math.abs(b - box.y + 4) < 12))
+          continue;
         moving.beginPath();
         moving.arc(a, b, 2.6, 0, 2 * Math.PI);
         moving.fillStyle = trailTint(pt, s.layers.color);
@@ -101,7 +107,6 @@
       const x = (lon: number) => x0 + (180 + lon) * sx,
         y = (lat: number) => y0 + (90 - lat) * sy;
       pathPixel = (lon, lat) => [x(lon), y(lat)];
-      animate();
       const origin = el.getBoundingClientRect();
       const reserved = Array.from(
         document.querySelectorAll<HTMLElement>(".map-options, .tools, .immersive, .actions, .summary"),
@@ -116,13 +121,30 @@
             bottom: r.bottom - origin.top,
           };
         });
+      const pins = [
+        { point: s.detail, name: satelliteName(s.selected, s.selectedInfo?.name), color: "#78ffe2" },
+        { point: s.place, name: "Observer", color: "#ffce85" },
+      ].flatMap(({ point, name, color }) => {
+        if (!point) return [];
+        const px = x(point.lon),
+          py = y(point.lat);
+        const selected = point === s.detail;
+        const radius = selected ? 12 : 7;
+        reserved.push({ left: px - radius, right: px + radius, top: py - radius, bottom: py + radius });
+        return [{ px, py, selected, name, color }];
+      });
+      ctx.font = "600 12px system-ui";
+      pinBoxes = pins.map(({ name, px, py }) => {
+        const width = Math.min(ctx.measureText(name).width, w / 2 - 20);
+        return pinLabel(px, py, width, w, h, reserved);
+      });
+      animate();
       ctx.save();
       ctx.beginPath();
       ctx.rect(x0, y0, 360 * sx, 180 * sy);
       ctx.clip();
       const light = s.layers.base === "Light";
       if (s.showSun) ctx.drawImage(shade(s.time, s.layers.twilight), x0, y0, 360 * sx, 180 * sy);
-      paint({ w, h, x, y, sx, sy, x0, y0, light, reserved });
       if (s.footprint && s.detail) {
         ctx.lineWidth = 2;
         ctx.strokeStyle = light ? "#0e5969" : "#73fdc9";
@@ -153,15 +175,11 @@
         }
         ctx.globalAlpha = 1;
       }
+      paint({ w, h, x, y, sx, sy, x0, y0, light, reserved });
       ctx.restore();
-      for (const [pt, name, color] of [
-        [s.place, "Observer", "#ffce85"],
-        [s.detail, s.selectedInfo?.name || "", "#78ffe2"],
-      ] as const) {
-        if (!pt) continue;
-        const px = x(pt.lon),
-          py = y(pt.lat);
-        if (pt === s.detail) {
+      for (let i = pins.length - 1; i >= 0; i--) {
+        const { px, py, color, selected, name } = pins[i]!;
+        if (selected) {
           ctx.beginPath();
           ctx.arc(px, py, 11, 0, 2 * Math.PI);
           ctx.fillStyle = "#73fadd3c";
@@ -180,17 +198,15 @@
         ctx.font = "600 12px system-ui";
         ctx.lineWidth = 4;
         ctx.lineJoin = "round";
-        if (px < 0 || py < 0 || px > w || py > h) continue;
-        const labelW = Math.min(ctx.measureText(name).width, w / 2 - 20);
-        const flip = px + labelW + 20 > w;
-        ctx.textAlign = flip ? "right" : "left";
-        const lx = px + (flip ? -16 : 16),
-          ly = Math.min(h - 5, Math.max(14, py + 4));
-        ctx.strokeText(name, lx, ly, labelW);
-        ctx.fillText(name, lx, ly, labelW);
+        const label = pinBoxes[i];
+        if (!label) continue;
+        ctx.textAlign = "center";
+        ctx.strokeText(name, label.x, label.y, label.width);
+        ctx.fillText(name, label.x, label.y, label.width);
       }
     }
     const fit = () => {
+      pendingFocus = false;
       view.fit(extent, { padding: [12, 12, 12, 12] });
       s.mapZoom = null;
       wasMoved = true;
@@ -234,11 +250,9 @@
         s.panel = "Details";
       } else s.panel = null;
     });
-    let pendingFocus = false;
     function focus() {
       const pt = s.detail;
       if (!pt || !pendingFocus) return;
-      pendingFocus = false;
       touched();
       view.cancelAnimations();
       view.animate({
@@ -296,7 +310,9 @@
       view.setCenter([s.mapCenter.lon, s.mapCenter.lat]);
     } else if (target.value!.clientWidth < target.value!.clientHeight * 1.45) {
       view.setResolution(180 / target.value!.clientHeight);
-      view.setCenter([s.place?.lon ?? -27, s.place?.lat ?? 20]);
+      const point = (s.picking ? null : s.detail) ?? s.place;
+      view.setCenter([point?.lon ?? -27, point?.lat ?? 20]);
+      pendingFocus = !!(s.selected && !s.picking && !s.detail);
       wasMoved = true;
     } else {
       fit();

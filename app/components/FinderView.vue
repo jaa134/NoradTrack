@@ -1,4 +1,6 @@
 <script setup lang="ts">
+  import { finderPhase } from "../lib/finderGuide";
+  import { satelliteName, clock } from "../lib/display";
   import { PhX, PhCaretDown, PhCamera, PhCompass, PhCrosshair, PhSlidersHorizontal } from "@phosphor-icons/vue";
   import { Vector3 } from "three";
   import { useCanvas, type Surface } from "../composables/useCanvas";
@@ -9,7 +11,7 @@
   import { manualAxes, viewProjection } from "../lib/pointing";
   import { useDeviceSession } from "../composables/useDeviceSession";
   import { finderDevices } from "../tracking/finderDevices";
-  import { clock, countdown } from "../lib/planner";
+  import { countdown } from "../lib/planner";
   const s = useTracker(),
     surface = ref<HTMLCanvasElement>(),
     video = ref<HTMLVideoElement>();
@@ -72,44 +74,48 @@
     alignmentMessage.value = "";
   }
 
+  const endedAt = ref<number | null>(null);
+  watch(
+    () => s.target,
+    (_, previous) => {
+      if (previous && previous.id === s.selected && s.live && s.now >= previous.end.time)
+        endedAt.value = previous.end.time;
+    },
+    { flush: "sync" },
+  );
+  const phase = computed(() => finderPhase(s.now, s.live, s.target, endedAt.value));
   const target = computed(() => {
-    const pass = s.target;
-    if (s.live && pass && s.now < pass.start.time && (s.chosen || !s.detail || s.detail.el < 0))
-      return { az: pass.start.az, el: pass.start.el, now: false };
+    if (phase.value === "Approaching" && s.target) return { az: s.target.start.az, el: s.target.start.el, now: false };
+    if (phase.value === "Upcoming" || phase.value === "Pass complete") return null;
     if (s.detail && s.detail.el >= 0) return { az: s.detail.az, el: s.detail.el, now: true };
     return null;
   });
   const label = computed(() => {
+    const pass = s.target;
     const t = target.value;
-    if (t?.now)
-      return (
-        compass(t.az) +
-        " " +
-        (Math.round(t.az) % 360) +
-        "° · " +
-        Math.round(t.el) +
-        "° up · " +
-        (s.detail?.lit ? "Sunlit" : "In shadow")
-      );
-    if (!s.live) return "Below the horizon at preview time";
-    if (t && s.target) {
-      const start = s.target.start;
+    if (phase.value === "Pass complete")
+      return pass ? "Next sighting in " + countdown(pass.start.time - s.now) : "Viewing window ended";
+    if (pass && (phase.value === "Upcoming" || phase.value === "Approaching")) {
+      const start = pass.start;
       const date = new Date(start.time).toLocaleDateString(undefined, { weekday: "short" });
-      return (
-        "Look " +
-        compass(t.az) +
-        " · " +
-        Math.round(t.el) +
-        "° up · " +
-        date +
-        " " +
-        clock(start.time) +
-        " · " +
-        countdown(start.time - s.now)
-      );
+      const prefix = phase.value === "Upcoming" ? date + " " + clock(start.time) + " · Starts " : "Look ";
+      return prefix + compass(start.az) + " · " + Math.round(start.el) + "° up";
     }
-    if (s.calculating) return "Finding a viewing window…";
+    if (t) {
+      const direction = compass(t.az) + " " + (Math.round(t.az) % 360) + "° · " + Math.round(t.el) + "° up";
+      if (phase.value === "Visible now") return direction + " · Estimated visibility";
+      return direction + " · " + (s.detail?.lit ? "Sunlit" : "In shadow");
+    }
+    if (!s.live) return "Below the horizon at preview time";
+    if (s.calculating || pass) return "Updating position…";
     return s.predictionError ? "Prediction unavailable" : "No viewing window in the next 24 h";
+  });
+  const remaining = computed(() => {
+    if (!s.target) return "";
+    if (phase.value === "Visible now") return countdown(s.target.end.time - s.now) + " left";
+    if (phase.value === "Upcoming" || phase.value === "Approaching")
+      return "In " + countdown(s.target.start.time - s.now);
+    return "";
   });
   function center() {
     const t = target.value;
@@ -206,7 +212,7 @@
         const p = locate(v);
         if (p.z <= 0 || p.x < 0 || p.x > w || p.y < 0 || p.y > h) continue;
         ring(p.x, p.y, 4, "#d3e5fa");
-        ctx.fillText(obj.name, p.x, p.y + 14);
+        ctx.fillText(satelliteName(id, obj.name), p.x, p.y + 14);
       }
     }
     const t = target.value;
@@ -237,7 +243,7 @@
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillText(t.now ? s.selectedInfo?.name || "Target" : "Start looking here", pt.x, pt.y - 28);
+      ctx.fillText(t.now ? satelliteName(s.selected, s.selectedInfo?.name) : "Start position", pt.x, pt.y - 28);
     } else {
       const dx = Math.cos(pt.arrow),
         dy = Math.sin(pt.arrow);
@@ -415,12 +421,18 @@
         />
       </label>
     </section>
-    <div class="finder-bottom glass">
+    <div
+      class="finder-bottom glass"
+      :data-phase="phase"
+    >
       <div class="finder-subject">
-        <span>{{ s.selected === 48274 ? "Tiangong" : s.selectedInfo?.name }}</span>
-        <small>{{ s.live ? "LIVE" : "PREVIEW · " + clock(s.time) }}</small>
+        <span>{{ satelliteName(s.selected, s.selectedInfo?.name) }}</span>
+        <small role="status">{{ phase === "Preview" ? "Preview · " + clock(s.time) : phase }}</small>
       </div>
-      <div class="finder-status">{{ label }}</div>
+      <div class="finder-status">
+        <span>{{ label }}</span>
+        <strong v-if="remaining">{{ remaining }}</strong>
+      </div>
       <div
         v-if="message"
         role="status"
@@ -445,9 +457,8 @@
           {{ waiting ? "Waiting…" : "Compass" }}
         </button>
         <button
-          v-if="!sensors"
+          v-if="!sensors && target"
           class="icon"
-          :disabled="!target"
           title="Center target"
           aria-label="Center target"
           @click="center"

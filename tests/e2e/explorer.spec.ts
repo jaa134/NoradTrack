@@ -37,9 +37,29 @@ test("timeline dates, keyboard focus and compact layouts", async ({ page }) => {
   await tap("Go live");
   if (mobile) {
     await page.setViewportSize({ width: 320, height: 660 });
+    await expect(button("All satellites")).toBeVisible();
+    await expect(button("Tonight")).toBeVisible();
+    await reachable(".actions .chip, .actions .search, .head-tools .icon");
     await capture("narrow");
     await page.setViewportSize({ width: 820, height: 390 });
     await capture("landscape");
+    const client = await page.context().newCDPSession(page);
+    for (const [left, right] of [
+      [47, 0],
+      [0, 47],
+      [47, 47],
+    ] as const) {
+      await client.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 21, left, right } });
+      await reachable(".actions .search, .actions .chip, nav button, .tools button, .immersive");
+      const rects = await page
+        .locator(".actions, .head-tools, .tools, .summary, .immersive, footer")
+        .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().toJSON()));
+      for (const rect of rects) {
+        expect(rect.left).toBeGreaterThanOrEqual(left);
+        expect(rect.right).toBeLessThanOrEqual(820 - right);
+        expect(rect.bottom).toBeLessThanOrEqual(390 - 21);
+      }
+    }
   }
 });
 
@@ -80,7 +100,7 @@ test("search, save, clear in Ride and restore favorites on reload", async ({ pag
 });
 
 test("layer settings and map controls remain usable with an alert", async ({ page }) => {
-  const { button, tap, capture, reachable } = controls(page);
+  const { button, tap, capture, reachable, mobile } = controls(page);
   await tap("Layer settings");
   await capture("layers");
   // Headless Firefox can use the 2D globe. Exercise the toggle for the actual
@@ -106,6 +126,15 @@ test("layer settings and map controls remain usable with an alert", async ({ pag
   await capture("map");
   await page.clock.setFixedTime(new Date("2026-12-24T20:05:00Z"));
   await expect(page.locator(".indicators .warning")).toBeVisible();
+  if (mobile) {
+    const client = await page.context().newCDPSession(page);
+    await client.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: 34, left: 0, right: 0 } });
+    await tap("Globe");
+    await reachable(".actions .chip, .head-tools button, .indicators .warning");
+    await tap("Ride");
+    await reachable(".ride-controls button, .indicators .warning");
+    await tap("Map");
+  }
   await reachable(".map-options button, .indicators .warning");
   await tap("Light");
   await tap("Dark");

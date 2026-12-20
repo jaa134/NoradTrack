@@ -183,3 +183,25 @@ export function interpolate(frame: number, time: number, rate: number) {
   const dt = (time - frame) / 1000;
   return rate && Math.abs(dt) <= Math.max(4, Math.abs(rate) * 0.4) ? dt : 0;
 }
+
+// Try both sides of the anchor before moving a label above or below it.
+// Reserve the exact footprint for later cluster and geography placement.
+export function pinLabel(x: number, y: number, width: number, w: number, h: number, boxes: Box[]) {
+  if (x < 0 || x > w || y < 0 || y > h) return;
+  const half = width / 2;
+  for (const [dx, dy] of [
+    [half + 18, 0],
+    [-half - 18, 0],
+    [0, -27],
+    [0, 27],
+    [half + 13, -24],
+    [-half - 13, 24],
+  ] as const) {
+    const px = Math.max(half + 6, Math.min(w - half - 6, x + dx));
+    const py = y + dy;
+    if (py < 13 || py > h - 13 || obstructed(boxes, px, py, half + 4, 10)) continue;
+    boxes.push({ left: px - half - 5, right: px + half + 5, top: py - 11, bottom: py + 11 });
+    return { x: px, y: py + 4, width };
+  }
+  return undefined;
+}

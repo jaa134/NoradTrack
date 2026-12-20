@@ -131,7 +131,8 @@ export function canvasGlobe(canvas: HTMLCanvasElement, tracker: ReturnType<typeo
     }
     if (tracker.data && !tracker.data.slots) {
       const size = tracker.mask.length < 500 ? 4 : w < 600 ? 1.15 : 1.6;
-      ctx.fillStyle = w < 600 ? "#dcf4ff70" : "#dcf4ff99";
+      ctx.fillStyle =
+        tracker.mask.length < 500 ? "#82ecffd6" : tracker.detail && !tracker.focusHint ? "#77e6ff55" : "#77e6ff91";
       for (const i of tracker.mask) {
         tmp.fromArray(tracker.data.points, i * 3);
         if (project()) ctx.fillRect(tmp.x - size / 2, tmp.y - size / 2, size, size);

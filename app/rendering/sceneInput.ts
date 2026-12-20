@@ -96,7 +96,7 @@ export function bindSceneInput(
       }
     }
     if (id) {
-      s.select(id, false);
+      s.select(id);
       s.panel = "Details";
     } else s.panel = null;
   };

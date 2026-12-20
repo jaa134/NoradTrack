@@ -64,7 +64,24 @@ test("Tonight exports a reminder, previews a sighting and restores the weekly fi
   if (mobile) {
     await page.setViewportSize({ width: 320, height: 660 });
     await capture("narrow-pass");
-    await page.setViewportSize({ width: 820, height: 390 });
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 491, height: 320 },
+      { width: 568, height: 320 },
+      { width: 820, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await reachable(".pass-range input, .pass-range .ticks button, .pass-back, .immersive");
+      const metrics = await page.locator(".pass-range").evaluate((range) => {
+        const buttons = [...range.querySelectorAll("button")].map((el) => el.getBoundingClientRect());
+        return {
+          target: Math.min(...buttons.map((b) => Math.min(b.width, b.height))),
+          gap: buttons[0]!.top - range.querySelector("input")!.getBoundingClientRect().bottom,
+        };
+      });
+      expect(metrics.target).toBeGreaterThanOrEqual(44);
+      expect(metrics.gap).toBeGreaterThanOrEqual(4);
+    }
     await capture("landscape-pass");
   } else {
     await page.setViewportSize({ width: 890, height: 620 });
@@ -89,4 +106,89 @@ test("Tonight exports a reminder, previews a sighting and restores the weekly fi
   await expect(visible).not.toBeChecked();
   await expect(page.getByLabel("Minimum elevation")).toHaveValue("20");
   await expect.poll(() => page.locator(".drawer-body").evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+});
+
+test("the opening selection leads directly to its next Sky preview", async ({ page }) => {
+  await openTracker(page);
+  const { mobile, tap, observe, capture, reachable } = controls(page);
+  await expect(page.locator(".marker.tracked")).toBeInViewport();
+  if (mobile) await page.setViewportSize({ width: 320, height: 660 });
+  await observe();
+  const card = page.locator(".summary.opportunity");
+  await expect(card.locator(".object-text")).toHaveText("ISS");
+  await expect(card.locator(".up-next")).toContainText("Next sighting in");
+  await expect(card.locator(".opportunity-action")).toHaveText(/\d\d:\d\d · [A-Z]+ · \d+° peak\s*Preview/);
+  await reachable(".summary button");
+  await capture("sky-sighting");
+  if (mobile) {
+    await page.setViewportSize({ width: 568, height: 320 });
+    await expect(card.locator(".up-next")).toBeVisible();
+    await reachable(".summary .quick, .opportunity-action");
+    await page.setViewportSize({ width: 320, height: 660 });
+  }
+  await card.locator(".opportunity-action").click();
+  await expect(page.locator(".pass-guide")).toContainText("ISS");
+  await expect(page.locator(".pass-range [aria-pressed=true]")).toHaveCount(1);
+  if (mobile) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // Record the position at which the canvas actually paints its compass while paused.
+    const sky = page.locator(".sky-surface");
+    await sky.evaluate((canvas: HTMLCanvasElement) => {
+      const context = canvas.getContext("2d")!;
+      context.fillText = new Proxy(context.fillText, {
+        apply(draw, ctx, args) {
+          if (["N", "NE", "E", "SE", "S", "SW", "W", "NW"].includes(args[0])) canvas.dataset.compassY = String(args[2]);
+          return Reflect.apply(draw, ctx, args);
+        },
+      });
+    });
+    const client = await page.context().newCDPSession(page);
+    await client.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
+    const guide = (await page.locator(".pass-guide").boundingBox())!;
+    await expect
+      .poll(async () => Number(await sky.getAttribute("data-compass-y")) || Infinity)
+      .toBeLessThanOrEqual(guide.y - 16);
+    await tap("Back to forecasts");
+    const toolbar = (await page.locator(".head-tools").boundingBox())!;
+    const panel = (await page.locator(".drawer").boundingBox())!;
+    expect(panel.y - toolbar.y - toolbar.height).toBeGreaterThanOrEqual(12);
+    await tap("Close panel");
+  }
+  await tap("Go live");
+  await expect(card.locator(".opportunity-action")).toBeVisible();
+});
+
+test("crowded Tonight markers offer a separate 44px target for each sighting", async ({ page }) => {
+  await openTracker(page);
+  const { tap, observe } = controls(page);
+  await observe();
+  await tap("Tonight");
+  const pick = page.locator(".sky-pick > strong");
+  await expect(pick).toBeVisible();
+  await expect(page.locator(".drawer-body [role=status]")).toHaveCount(0);
+  const group = page.locator(".night-axis [aria-expanded]").first();
+  await group.click();
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  const option = page.locator(".night-choices button[aria-pressed=false]").first();
+  const name = await option.locator("span").first().innerText();
+  expect((await option.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await option.click();
+  await expect(pick).toHaveText(name);
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await expect(group).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Sky offers a weekly search for the selected satellite when it will stay below the horizon", async ({ page }) => {
+  await openTracker(page);
+  const { tap } = controls(page);
+  await tap("Sky");
+  await page.getByLabel("Latitude").fill("89");
+  await page.getByLabel("Longitude").fill("0");
+  await tap("Set coordinates");
+  const action = page.locator(".opportunity-action");
+  await expect(action).toContainText("None in 24 hours");
+  await action.click();
+  await expect(page.getByRole("button", { name: "7 days", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Only ISS")).toBeChecked();
+  await expect(page.getByLabel("Possible sightings only")).toBeChecked();
 });

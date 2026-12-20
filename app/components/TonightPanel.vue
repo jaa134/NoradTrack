@@ -1,9 +1,11 @@
 <script setup lang="ts">
+  import { ref, computed, watch, nextTick } from "vue";
+  import { satelliteName, locationLabel, clock } from "../lib/display";
   import { PhArrowRight, PhCalendarPlus, PhCrosshair, PhMapPin, PhPlay, PhMoonStars } from "@phosphor-icons/vue";
   import { useTracker } from "../stores/tracker";
   import { useSightings } from "../composables/useSightings";
   import { compass } from "../lib/orbit";
-  import { endLabel, assess, calendarFile, clock, countdown, type Sighting } from "../lib/planner";
+  import { endLabel, assess, calendarFile, countdown, type Sighting } from "../lib/planner";
   const s = useTracker();
   const {
     tab,
@@ -24,15 +26,7 @@
     pick,
   } = useSightings(s);
   const name = (p: Sighting) =>
-    p.train
-      ? "Starlink train · " + p.train.length
-      : p.id === 25544
-        ? "International Space Station"
-        : p.id === 48274
-          ? "Tiangong"
-          : p.id === 20580
-            ? "Hubble"
-            : (s.byID.get(p.id)?.name ?? String(p.id));
+    p.train ? "Starlink train · " + p.train.length : satelliteName(p.id, s.byID.get(p.id)?.name);
   function preview(p: Sighting) {
     if (!s.mask.some((i) => s.catalogue[i]?.id === p.id)) s.group = "all";
     s.previewPass(p);
@@ -56,9 +50,49 @@
     const t = Math.round((p.end.time - p.start.time) / 1000);
     return Math.floor(t / 60) + "m " + (t % 60) + "s";
   }
-  function position(p: Sighting) {
-    const n = night.value!;
-    return Math.max(1, Math.min(99, ((p.peak.time - n.start) / (n.end - n.start)) * 100)) + "%";
+  const card = ref<HTMLElement>();
+  const axis = ref<HTMLElement>();
+  const choices = ref<HTMLElement>();
+  const width = ref(280);
+  const openGroup = ref<number | null>(null);
+  watch(axis, (el, _, cleanup) => {
+    openGroup.value = null;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      width.value = el.clientWidth;
+    });
+    observer.observe(el);
+    cleanup(() => observer.disconnect());
+  });
+  const groups = computed(() => {
+    const interval = night.value;
+    if (!interval) return [];
+    const result: { center: number; passes: Sighting[] }[] = [];
+    const ordered = ranked.value.map(({ p }) => p).sort((a, b) => a.peak.time - b.peak.time);
+    for (const p of ordered) {
+      const x = (width.value * (p.peak.time - interval.start)) / (interval.end - interval.start);
+      const center = Math.max(22, Math.min(width.value - 22, x));
+      const prev = result.at(-1);
+      if (prev && center - prev.center < 44) prev.passes.push(p);
+      else result.push({ center, passes: [p] });
+    }
+    return result;
+  });
+  const expanded = computed(() =>
+    groups.value.find((g) => g.passes.length > 1 && g.passes[0]?.peak.time === openGroup.value),
+  );
+  function selectGroup(passes: Sighting[]) {
+    const first = passes[0]!;
+    if (passes.length === 1) void selectMember(first);
+    else openGroup.value = openGroup.value === first.peak.time ? null : first.peak.time;
+  }
+  watch(choices, (list) => list?.firstElementChild?.scrollIntoView({ block: "nearest" }));
+  async function selectMember(p: Sighting) {
+    active.value = p;
+    openGroup.value = null;
+    await nextTick();
+    axis.value?.querySelector<HTMLButtonElement>("[aria-pressed=true]")?.focus({ preventScroll: true });
+    card.value?.scrollIntoView({ block: "nearest" });
   }
 </script>
 <template>
@@ -68,7 +102,7 @@
     @click="s.panel = 'Location'"
   >
     <PhMapPin />
-    {{ s.place!.lat.toFixed(3) }}°, {{ s.place!.lon.toFixed(3) }}°
+    {{ locationLabel(s.place!) }}
     <span v-if="s.place?.elevation">· {{ s.place.elevation }} m</span>
     <PhArrowRight />
   </button>
@@ -126,6 +160,7 @@
     </button>
     <div
       v-if="pick"
+      ref="card"
       class="sky-pick"
     >
       <small>
@@ -202,21 +237,49 @@
       :message="s.checking ? 'Checking recent Starlink groups…' : 'Calculating passes…'"
     />
     <template v-if="night && ranked.length">
-      <div class="night-axis">
+      <div
+        ref="axis"
+        class="night-axis"
+      >
         <button
-          v-for="{ p } in ranked"
-          :key="p.id + '-' + p.start.time"
-          :title="name(p) + ' · ' + clock(p.peak.time)"
-          :aria-label="name(p) + ' at ' + clock(p.peak.time)"
-          :aria-pressed="pick?.p === p"
-          :style="{ left: position(p), height: 14 + p.peak.el * 0.25 + 'px' }"
-          @click="active = p"
-        ></button>
+          v-for="{ center, passes } in groups"
+          :key="passes[0]!.peak.time"
+          :aria-label="
+            passes.length > 1
+              ? passes.length + ' sightings from ' + clock(passes[0]!.peak.time)
+              : name(passes[0]!) + ' at ' + clock(passes[0]!.peak.time)
+          "
+          :aria-pressed="passes.some((p) => p === pick?.p)"
+          :aria-expanded="passes.length > 1 ? passes === expanded?.passes : undefined"
+          :style="{ left: center + 'px' }"
+          @click="selectGroup(passes)"
+        >
+          <b v-if="passes.length > 1">{{ passes.length }}</b>
+          <i
+            v-else
+            :style="{ height: 14 + passes[0]!.peak.el * 0.25 + 'px' }"
+          ></i>
+        </button>
       </div>
       <div class="ticks">
         <span>{{ clock(night.start) }}</span>
         <span>Night · device time</span>
         <span>{{ clock(night.end) }}</span>
+      </div>
+      <div
+        v-if="expanded"
+        ref="choices"
+        class="night-choices"
+      >
+        <button
+          v-for="p in expanded.passes"
+          :key="p.id + '-' + p.start.time"
+          :aria-pressed="p === pick?.p"
+          @click="selectMember(p)"
+        >
+          <span>{{ name(p) }}</span>
+          <span>{{ clock(p.peak.time) }} · {{ Math.round(p.peak.el) }}°</span>
+        </button>
       </div>
       <h3>Ranked sightings · {{ ranked.length }}</h3>
       <button
@@ -244,7 +307,8 @@
     </small>
     <p>
       Times use your device clock. Rankings weigh height in the sky, duration, darkness and estimated brightness. Tap a
-      timeline marker to inspect it. The calendar button saves a 10-minute reminder.
+      marker to inspect a sighting or a number to choose among nearby times. The calendar button saves a 10-minute
+      reminder.
     </p>
     <details>
       <summary>What counts as a sighting?</summary>
@@ -272,7 +336,7 @@
       v-if="s.selectedInfo"
       class="row"
     >
-      Only {{ s.selectedInfo.name }}
+      Only {{ satelliteName(s.selected, s.selectedInfo.name) }}
       <input
         v-model="single"
         type="checkbox"

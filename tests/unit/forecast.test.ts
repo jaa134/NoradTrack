@@ -86,6 +86,19 @@ describe("forecast coordination", () => {
     expect(p.calculating.value).toBe(false);
     expect(p.checking.value).toBe(false);
   });
+  it("limits Sky to the selected satellite and releases it on deselection", async () => {
+    p.supply.mock.calls[0]![2]([station]);
+    p.panel.value = null;
+    p.mode.value = "Sky";
+    await nextTick();
+    expect(p.worker.last).toMatchObject({ type: "predict", ids: [id], days: 1, trains: false });
+    p.worker.reply({ type: "passes", request: p.worker.last.request, passes });
+    expect(p.target.value?.id).toBe(id);
+    p.selected.value = 0;
+    await nextTick();
+    expect(p.worker.last.type).toBe("cancel");
+    expect(p.target.value).toBeNull();
+  });
   it("requests only the selected object in Finder and defers refresh while a search is running", async () => {
     p.supply.mock.calls[0]![2]([station]);
     p.finder.value = true;

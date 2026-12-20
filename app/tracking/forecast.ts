@@ -25,10 +25,16 @@ export function forecasts(deps: {
   let worker: PredictionWorker | undefined,
     supply: TargetProvider | undefined,
     request = 0;
-  const target = computed(() => viewingTarget(passes.value, chosen.value, selected.value, now.value));
-  const purpose = computed(() =>
-    finder.value ? "guide" : panel.value === "Passes" ? "plan" : mode.value === "Radar" ? "radar" : "",
+  const target = computed(() =>
+    viewingTarget(passes.value, finder.value ? chosen.value : null, selected.value, now.value),
   );
+  const purpose = computed(() => {
+    if (finder.value) return "guide";
+    if (panel.value === "Passes") return "plan";
+    if (mode.value === "Radar") return "radar";
+    if (mode.value === "Sky" && selected.value) return "sky";
+    return "";
+  });
   function clear() {
     calculating.value = checking.value = predictionError.value = false;
     passes.value = [];
@@ -80,25 +86,26 @@ export function forecasts(deps: {
     }
     predictionError.value = false;
     calculating.value = true;
-    const ids = finder.value
-      ? [selected.value]
-      : [
-          ...new Set([
-            selected.value,
-            ...featured,
-            ...saved.value,
-            39084,
-            27424,
-            25994,
-            37849,
-            43013,
-            40697,
-            39634,
-            42063,
-            41456,
-            33591,
-          ]),
-        ];
+    const ids =
+      purpose.value === "guide" || purpose.value === "sky"
+        ? [selected.value]
+        : [
+            ...new Set([
+              selected.value,
+              ...featured,
+              ...saved.value,
+              39084,
+              27424,
+              25994,
+              37849,
+              43013,
+              40697,
+              39634,
+              42063,
+              41456,
+              33591,
+            ]),
+          ];
     const range = purpose.value === "plan" ? days.value : 1;
     const trains = range === 1 && purpose.value === "plan";
     const pending = ids.filter((id) => id && !available.has(id));

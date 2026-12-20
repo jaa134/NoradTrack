@@ -161,17 +161,17 @@ main[data-mode="Map"] .summary.away .quick {
 }
 @media (--narrow) and (--tall) {
   main.has-pass {
-    --dock: 127px;
+    --dock: 139px;
   }
   footer.previewing.glass {
-    height: var(--dock);
     gap: 2px 6px;
   }
-  .previewing .pass-range {
-    height: 65px;
+  .previewing .pass-range input {
+    height: 24px;
+    margin-bottom: 5px;
   }
   .previewing .pass-range .ticks button {
-    min-height: 43px;
+    min-height: 44px;
     flex-direction: column;
     gap: 0;
   }
@@ -192,7 +192,7 @@ main[data-mode="Map"] .summary.away .quick {
     font-size: 10px;
   }
   .pass-guide {
-    bottom: calc(var(--bottom) + var(--dock) + 8px);
+    bottom: calc(var(--bottom) + var(--dock) + var(--space-12));
     left: var(--pad);
     right: calc(var(--pad) + 54px);
     padding: 3px 11px 9px;
@@ -239,12 +239,25 @@ main[data-mode="Map"] .summary.away .quick {
     font-size: 10px;
   }
 }
+@media (--narrow), (--short) {
+  .previewing .pass-range .ticks,
+  .playback {
+    gap: var(--space-8);
+  }
+}
 @media (--short) {
+  main.has-pass {
+    --dock: 80px;
+  }
+  main.has-pass:not(.clean) .immersive,
+  main.has-pass .summary {
+    bottom: calc(var(--bottom) + var(--dock) + var(--space-8));
+  }
   .pass-guide {
     min-width: 0;
-    bottom: 68px;
+    bottom: calc(var(--bottom) + var(--dock) + var(--space-8));
     right: auto;
-    left: 10px;
+    left: var(--pad);
     gap: 0 8px;
     padding: 3px 10px 7px;
   }
@@ -259,21 +272,65 @@ main[data-mode="Map"] .summary.away .quick {
     font-size: var(--text-caption);
   }
   .previewing .pass-range .ticks button {
-    font-size: 10px;
+    font-size: var(--text-small);
     gap: 0;
-    min-height: 20px;
+    min-height: 44px;
   }
   .previewing .pass-range .ticks strong {
     display: none;
   }
   .previewing .pass-range input {
-    height: 16px;
+    height: 19px;
+    margin-bottom: var(--space-4);
   }
 }
 
+@media (min-width: 491px) and (--short) {
+  /* Leave the compass strip clear across the width of a landscape phone. */
+  main[data-mode="Sky"]:not(.clean) :is(.pass-guide, .summary, .immersive) {
+    bottom: calc(var(--bottom) + var(--dock) + 34px);
+  }
+  main[data-mode="Sky"] .pass-guide {
+    max-width: 40vw;
+  }
+  .previewing .timestamp .preview-dot {
+    display: none;
+  }
+  footer.previewing {
+    gap: 6px;
+  }
+}
+@media (min-width: 491px) and (max-width: 550px) and (--short) {
+  .previewing .playback select {
+    max-width: 54px;
+    padding-inline: 1px;
+    font-size: var(--text-caption);
+  }
+  .previewing .live {
+    padding-inline: 5px;
+    white-space: nowrap;
+    font-size: 10px;
+  }
+  .previewing .timestamp {
+    min-width: 0;
+    padding-inline: 0;
+  }
+  .previewing .timestamp small {
+    white-space: normal;
+    text-align: left;
+  }
+  .previewing .pass-range {
+    min-width: calc(3 * 44px + 2 * var(--space-8));
+  }
+  .previewing .pass-range .ticks button {
+    font-size: var(--text-caption);
+  }
+}
 @media (max-width: 490px) and (--short) {
-  main.has-pass,
-  main.expanded {
+  main.has-pass {
+    --dock: 128px;
+  }
+  main.expanded:not(.has-pass) {
     --dock: 98px;
   }
   footer.glass {
@@ -296,7 +353,7 @@ main[data-mode="Map"] .summary.away .quick {
     display: none;
   }
   .pass-guide {
-    bottom: calc(var(--bottom) + var(--dock) + 6px);
+    bottom: calc(var(--bottom) + var(--dock) + 10px);
     max-width: calc(100% - 76px);
   }
 }
@@ -324,5 +381,233 @@ main[data-mode="Map"] .summary.away .quick {
       transform: scale(1);
       opacity: 1;
     }
+  }
+}
+.catalog-name {
+  display: block;
+}
+.previewing .pass-range .ticks:has(> :nth-child(2):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.summary.opportunity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  width: 320px;
+  gap: 0;
+}
+.summary.opportunity .quick {
+  justify-content: start;
+  justify-self: stretch;
+}
+.summary .up-next {
+  color: var(--accent);
+  white-space: nowrap;
+}
+.opportunity-action {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  min-height: 44px;
+  margin: 0 2px 4px 4px;
+  padding: 0 10px;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  background: #73fadd10;
+}
+.opportunity-action strong {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+}
+@media (--short) {
+  .summary.opportunity {
+    width: clamp(236px, 43vw, 280px);
+  }
+  .summary.opportunity .quick {
+    padding-block: 2px;
+    gap: 0;
+  }
+  .summary .up-next {
+    display: block;
+    font-size: var(--text-caption);
+  }
+  .opportunity-action {
+    min-height: 36px;
+    padding-inline: 6px;
+  }
+}
+@media (--small-phone) {
+  main[data-mode="Map"] .quick small {
+    font-size: 10px;
+    gap: 3px;
+  }
+  .summary:not(.away) .icon {
+    width: 38px;
+  }
+  .summary.opportunity .up-next {
+    font-size: 10px;
+  }
+  .opportunity-action {
+    padding: 0 6px;
+    font-size: var(--text-caption);
+  }
+}
+
+/* One row for global actions. Keep the bottom navigation anchored during a drag. */
+@media (--narrow) and (--tall) {
+  main {
+    --toolbar-top: max(10px, env(safe-area-inset-top));
+    --content-top: calc(var(--toolbar-top) + 54px);
+  }
+  main:not(.opened) .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .head-tools {
+    gap: 4px;
+  }
+  main .actions {
+    --button: 44px;
+    left: calc(var(--pad) + 38px);
+    right: calc(var(--pad) + 148px);
+    top: var(--toolbar-top);
+    gap: 4px;
+    align-items: center;
+  }
+  main .actions :is(.chip, .search) {
+    padding: 0;
+    width: var(--button);
+    min-width: var(--button);
+    height: var(--button);
+    min-height: var(--button);
+    gap: 0;
+    justify-content: center;
+  }
+  main .actions .chip:not(.night-button) {
+    flex: 1;
+  }
+  main .actions .chip span {
+    display: none;
+  }
+  main .actions .chip b {
+    margin-left: 5px;
+  }
+  main .actions .chip svg {
+    display: block;
+  }
+  .actions .chip.night-button {
+    color: var(--accent);
+  }
+  .indicators,
+  main:not(.clean) .visual,
+  main[data-mode="Map"]:not(.clean) .visual,
+  main[data-mode="Radar"]:not(.clean) .visual {
+    top: var(--content-top);
+  }
+  main[data-mode="Sky"] .visual,
+  main[data-mode="Ride"] .visual {
+    top: 0;
+  }
+  .ride-controls,
+  main[data-mode="Sky"].has-pass .ride-controls {
+    top: var(--content-top);
+  }
+  .drawer {
+    transform: translateY(var(--shift, 0px));
+  }
+  .drawer:not([style*="--shift"]) {
+    transition: transform 170ms ease-out;
+  }
+  .drawer-top {
+    cursor: grab;
+  }
+  .drawer-body {
+    overscroll-behavior: contain;
+  }
+  .drawer-body input {
+    font-size: 16px;
+  }
+  main:is([data-mode="Ride"], [data-mode="Sky"], [data-mode="Radar"], [data-mode="Map"]) .indicators {
+    top: calc(var(--content-top) + 60px);
+  }
+  .actions,
+  .head-tools,
+  .tools,
+  .ride-controls,
+  .map-options,
+  .cinema-button,
+  .brand {
+    transition: opacity 160ms ease;
+  }
+  main.exploring :is(.actions, .head-tools, .tools, .ride-controls, .map-options, .cinema-button, .brand) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (--tall) and (min-width: 383px) and (max-width: 454px) {
+  main .actions .chip:not(.night-button) b {
+    display: none;
+  }
+  main .actions .chip.night-button {
+    width: 78px;
+    gap: 4px;
+  }
+  main .actions .chip.night-button span {
+    display: block;
+  }
+}
+@media (--tall) and (min-width: 455px) and (--narrow) {
+  main .actions .chip.night-button {
+    width: auto;
+    gap: 6px;
+    padding: 0 12px;
+  }
+  main .actions .chip.night-button span {
+    display: block;
+  }
+}
+/* Keep the group name available to assistive technology beside the count. */
+@media (--tall) and (max-width: 559px) {
+  main .actions .chip .group-name {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+@media (--tall) and (min-width: 560px) and (--narrow) {
+  main .actions .chip .group-name {
+    display: block;
+    margin-left: 5px;
+  }
+}
+@media (--tall) and (min-width: 690px) and (--narrow) {
+  main:not(.opened) .brand {
+    font-size: 18px;
+  }
+  main .actions {
+    left: calc(var(--pad) + 143px);
+  }
+}
+@media (--tall) and (max-width: 382px) {
+  main .actions .chip b {
+    display: none;
+  }
+}
+@media (--tall) and (max-width: 350px) {
+  main .actions {
+    --button: 40px;
+    left: calc(var(--pad) + 32px);
+    right: calc(var(--pad) + 132px);
+  }
+  main .head-tools .icon {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  main :is(.drawer, .actions, .head-tools, .tools, .ride-controls, .map-options, .cinema-button, .brand) {
+    transition: none;
   }
 }

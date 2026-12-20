@@ -25,7 +25,7 @@ nav button {
   gap: 7px;
 }
 .head-tools button[aria-expanded="true"] {
-  border-color: var(--accent) 89;
+  border-color: var(--accent);
   color: var(--accent);
 }
 .side-only,
@@ -38,7 +38,6 @@ nav button {
 }
 .drawer-top {
   touch-action: none;
-  transform: translateY(var(--shift));
 }
 .drawer-body > h3:first-child {
   margin-top: 0;
@@ -219,20 +218,27 @@ nav button {
 main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
   top: 139px;
 }
-@media (--narrow) and (--tall) {
-  main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
-    top: calc(max(10px, env(safe-area-inset-top)) + 163px);
-  }
-}
 @media (--short) {
   main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
     top: 116px;
   }
 }
 @media (--short) and (min-width: 491px) {
-  main[data-mode="Radar"] .indicators {
+  /* Use the space beside the controls so the notice clears the chart and sighting card. */
+  main:is([data-mode="Sky"], [data-mode="Ride"], [data-mode="Radar"]) .indicators {
     top: 60px;
-    max-width: calc(100% - 214px);
+    left: var(--pad);
+    max-width: calc(50% - var(--pad) - 156px);
+    transform: none;
+  }
+  main:is([data-mode="Sky"], [data-mode="Ride"], [data-mode="Radar"]) .indicators > * {
+    font-size: var(--text-small);
+    padding: 4px 8px;
+  }
+  main[data-mode="Radar"] .indicators {
+    left: auto;
+    right: var(--pad);
+    max-width: calc(36% - var(--side-inset));
   }
 }
 @media (--wide) and (--tall) {
@@ -464,9 +470,6 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
   main[data-mode="Map"] .visual {
     inset: calc(max(10px, env(safe-area-inset-top)) + 98px) 0 calc(var(--bottom) + var(--dock) + 68px);
   }
-  .indicators {
-    top: calc(max(10px, env(safe-area-inset-top)) + 102px);
-  }
   .ride-controls {
     top: calc(max(10px, env(safe-area-inset-top)) + 100px);
   }
@@ -477,7 +480,8 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
     bottom: calc(var(--bottom) + var(--dock) + 75px);
   }
   .drawer {
-    max-height: calc(100% - var(--bottom) - 67px);
+    /* Keep the usual header clearance, with at least 12px below the toolbar on notched phones. */
+    max-height: calc(100% - var(--bottom) - max(67px, env(safe-area-inset-top) + 44px + var(--space-12)));
     bottom: var(--bottom);
     background: #081a2afa;
   }
@@ -496,7 +500,8 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
   }
   .opened .tools,
   .opened .immersive,
-  .opened .actions {
+  .opened .actions,
+  .opened .ride-controls {
     visibility: hidden;
   }
   .clean .immersive,
@@ -518,13 +523,12 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
   }
   .expanded footer.glass,
   footer.previewing.glass {
-    height: 110px;
+    height: var(--dock);
   }
   .expanded footer:not(.previewing) .scrub {
     display: block;
   }
-  .expanded,
-  .has-pass {
+  .expanded {
     --dock: 110px;
   }
   .playback button:first-child:not(.replay) {
@@ -597,6 +601,21 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
     display: none;
   }
 }
+@media (--short) and (min-width: 811px) {
+  /* The full set of actions needs its own space to the left of the view switcher. */
+  header {
+    display: grid;
+    grid-template-columns: minmax(var(--actions-width), 1fr) max-content minmax(max-content, 1fr);
+  }
+  header nav {
+    grid-column: 2;
+    position: static;
+    transform: none;
+  }
+  .head-tools {
+    justify-self: end;
+  }
+}
 @media (--short) and (max-width: 810px) {
   .actions .chip:nth-of-type(2) {
     display: none;
@@ -642,7 +661,7 @@ main.expanded:not(.clean) .ride-meta {
 }
 .node-tag.marker span {
   color: var(--pink);
-  border-color: var(--pink) 77;
+  border-color: var(--pink);
 }
 .node-tag.marker i {
   background: var(--pink);

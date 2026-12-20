@@ -128,25 +128,57 @@
 .night-axis button {
   position: absolute;
   bottom: 0;
-  min-height: 0;
   transform: translateX(-50%);
   padding: 0;
-  width: 14px;
-  display: block;
+  width: 44px;
+  min-height: 44px;
+  align-items: flex-end;
+  color: #a6ceeb;
 }
-.night-axis button:before {
-  content: "";
-  display: block;
-  height: 100%;
-  margin: auto;
-  width: 3px;
-  background: #71a8c1;
+.night-axis button i {
+  width: 5px;
+  background: currentColor;
   border-radius: 4px;
 }
-.night-axis button[aria-pressed="true"]:before,
-.night-axis button:hover:before {
+.night-axis button b {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-bottom: 5px;
+  border-radius: 50%;
+  border: 1px solid;
+  font-size: var(--text-label);
+  background: #142c40;
+}
+.night-axis button:is([aria-pressed="true"], :hover, [aria-expanded="true"]) {
+  color: var(--accent);
+  background: #73fadd12;
+}
+.night-axis button[aria-pressed="true"] b {
+  color: #092334;
   background: var(--accent);
-  box-shadow: 0 0 12px #6bffe0;
+}
+.night-choices {
+  background: #4d85a415;
+  border-radius: 12px;
+  margin-top: 12px;
+  padding: 4px;
+}
+.night-choices button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  font-size: var(--text-label);
+}
+.night-choices button span:last-child {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.night-choices button[aria-pressed="true"] {
+  background: var(--focus);
+  color: var(--accent);
 }
 .planner summary,
 .drawer-body details {
@@ -164,6 +196,40 @@
   position: absolute;
   bottom: calc(var(--bottom) + var(--dock) + 19px);
   right: calc(var(--pad) + 60px);
+}
+@media (--narrow), (--short) {
+  .tonight-tabs {
+    margin: var(--space-4) 0 6px;
+  }
+  .tonight-tabs button {
+    min-height: 40px;
+  }
+  .tour-actions button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .sky-pick .brightness ~ small {
+    display: block;
+    margin-top: var(--space-4);
+  }
+  .planner .drawer-body > [role="status"] {
+    display: block;
+    margin-top: var(--space-12);
+  }
+  .planner .forecast-entry {
+    padding-bottom: var(--space-16);
+    border-bottom: 1px solid var(--edge);
+  }
+  .forecast-entry .pass {
+    padding: var(--space-12) var(--space-4);
+    border-bottom: 0;
+  }
+  .forecast-entry .forecast-actions {
+    gap: var(--space-8);
+  }
+  .forecast-entry .forecast-actions button {
+    min-height: 44px;
+  }
 }
 @media (--narrow) {
   .cinema-button {

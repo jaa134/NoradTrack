@@ -11,7 +11,7 @@ export function pointLayer(scene: T.Scene, s: ReturnType<typeof useTracker>) {
       vertexShader:
         "attribute vec3 velocity; uniform float elapsed,size;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position+velocity*elapsed,1.);gl_PointSize=size;}",
       fragmentShader:
-        "uniform float opacity;void main(){float a=1.-smoothstep(.21,.5,distance(gl_PointCoord,vec2(.5)));gl_FragColor=vec4(.81,.93,1.,opacity*a);}",
+        "uniform float opacity;void main(){float a=1.-smoothstep(.21,.5,distance(gl_PointCoord,vec2(.5)));gl_FragColor=vec4(.44,.88,1.,opacity*a);}",
     }),
   );
   dots.frustumCulled = false;
@@ -43,9 +43,9 @@ export function pointLayer(scene: T.Scene, s: ReturnType<typeof useTracker>) {
     dots.visible =
       visible && s.mask.length > 0 && !!s.data && !s.data.slots && !!dots.geometry.getAttribute("position");
     const sparse = s.mask.length < 500;
-    dots.material.uniforms.size!.value = ratio * (sparse ? 5 : width < 560 ? 1.55 : 1.95);
+    dots.material.uniforms.size!.value = ratio * (sparse ? 5 : width < 560 ? 1.8 : 2.15);
     dots.material.uniforms.opacity!.value =
-      (sparse ? 0.95 : width < 560 ? 0.42 : 0.57) * (s.detail && !s.focusHint ? 0.56 : 1);
+      (sparse ? 0.95 : width < 560 ? 0.52 : 0.64) * (s.detail && !s.focusHint ? (sparse ? 0.74 : 0.48) : 1);
   }
   return { positions, render, filter: (indices: number[]) => dots.geometry.setIndex(indices) };
 }

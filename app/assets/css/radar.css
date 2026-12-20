@@ -146,6 +146,11 @@ main[data-mode="Radar"] .radar-strip {
     font-size: 10px;
   }
 }
+@media (--narrow) and (--tall) {
+  main:has(.indicators > *) .radar-filter {
+    margin-bottom: 50px;
+  }
+}
 @media (--short) and (max-width: 490px) {
   main[data-mode="Radar"]:not(.clean) .visual {
     inset: 60px 0 calc(var(--bottom) + var(--dock) + 8px);
@@ -153,7 +158,7 @@ main[data-mode="Radar"] .radar-strip {
 }
 @media (--short) and (min-width: 491px) {
   main[data-mode="Radar"]:not(.clean) .visual {
-    inset: 49px 0 62px;
+    inset: 49px var(--side-inset) calc(var(--bottom) + var(--dock));
   }
   main[data-mode="Radar"] .radar-view {
     display: flex;

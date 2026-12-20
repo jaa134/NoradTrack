@@ -3,7 +3,7 @@ import * as T from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { moveCamera, type Pose } from "../rendering/camera";
 import { heights } from "../rendering/space";
-import { R } from "../lib/orbit";
+import { R, sunAt } from "../lib/orbit";
 import type { useTracker } from "../stores/tracker";
 
 type Options = {
@@ -22,6 +22,8 @@ export function useSpaceCamera(
 ) {
   const a = new T.Vector3();
   let width = 0;
+  // Only frame the first fix. A restored view or user interaction takes precedence.
+  let opening = !s.globeEye && s.mode === "Globe";
   let tourStart = 0,
     slideTimer = 0;
   let isRide = false,
@@ -64,6 +66,7 @@ export function useSpaceCamera(
   }
   function manual() {
     if (isRide || transition || s.cinematic || s.moonFocus || s.polarFocus) return;
+    if (!initial) opening = false;
     interact();
     geoPosition.copy(camera.position);
     rememberCenter();
@@ -121,18 +124,53 @@ export function useSpaceCamera(
   }
   let focusWanted = false;
   function focus() {
-    if (!focusWanted || !s.detail || isRide || s.mode !== "Globe") return;
+    if (initial || !s.detail || isRide || s.mode !== "Globe" || s.cinematic || s.moonFocus || s.polarFocus) return;
+    if (opening) {
+      opening = false;
+      a.fromArray(s.detail.p);
+      const distance = Math.max(geoPosition.length(), a.length() + 1.45);
+      // Keep the whole globe in frame. On the night side, include the sunlit limb.
+      const toSun = new T.Vector3(...sunAt(s.time));
+      const angle = a.angleTo(toSun);
+      const turn = Math.min(0.78, Math.max(0, angle - 1.2)) / Math.max(1, a.length() ** 2);
+      const arc = new T.Quaternion().setFromUnitVectors(a.normalize(), toSun.normalize());
+      geoPosition
+        .copy(a)
+        .applyQuaternion(new T.Quaternion().slerp(arc, turn / Math.max(angle, 0.001)))
+        .setLength(distance);
+      startMove(0);
+      return;
+    }
+    if (!focusWanted) return;
     focusWanted = false;
     a.fromArray(s.detail.p);
     const distance = Math.max(a.length() + 1.45, Math.min(geoPosition.length(), 3.2 / Math.min(camera.aspect, 1)));
     const angle = a.angleTo(geoPosition);
     geoPosition.copy(a).setLength(distance);
     rememberCenter();
-    startMove(Math.round(480 + angle * 270));
+    startMove(Math.round(360 + angle * 245));
   }
 
   controls.addEventListener("change", manual);
   const effects = [
+    watch(
+      [
+        () => s.mode,
+        () => s.homeToken,
+        () => s.zoomToken,
+        () => s.focusToken,
+        () => s.showMoonOrbit,
+        () => s.shells,
+        () => s.cinematic,
+        () => s.polarFocus,
+        () => s.moonFocus,
+      ],
+      () => {
+        opening = false;
+        focusWanted = false;
+      },
+      { flush: "sync" },
+    ),
     watch(
       () => s.polarFocus,
       (on) => {

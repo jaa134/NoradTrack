@@ -8,9 +8,10 @@ type SkyViewport = {
   center: number;
   bearing: number;
   chart: boolean;
-  preview: boolean;
+  controlsBottom: number;
+  card?: Pick<HTMLElement, "offsetTop" | "offsetLeft">;
+  timelineTop?: number;
   explorer: Pick<HTMLElement, "offsetLeft" | "offsetWidth"> | null;
-  controlsVisible: boolean;
   place: Place | null;
   time: number;
 };
@@ -18,20 +19,20 @@ type SkyViewport = {
 // Paint the fixed horizon or overhead grid. The stars and pass must use this same projection.
 export function skyBackdrop(
   { ctx, w, h }: Surface,
-  { center, bearing, chart, preview, explorer, controlsVisible, place, time }: SkyViewport,
+  { center, bearing, chart, controlsBottom, card, timelineTop, explorer, place, time }: SkyViewport,
 ) {
   const compact = h <= shortHeight;
-  const mobile = w <= narrowWidth && !compact;
-  const shortPortrait = compact && w <= 490;
-  const header = compact ? 124 : mobile ? (preview && h < 740 ? 180 : 210) : 174;
-  const bottom = shortPortrait ? (preview ? 206 : 136) : compact ? 94 : mobile ? (preview ? 333 : 232) : 138;
-  const floor = h - (controlsVisible ? bottom : 48);
-  const top = controlsVisible ? Math.min(header, h * 0.43) : 36;
-  // Follow the sidebar as it expands, collapses or disappears.
-  const labelLeft =
-    w > narrowWidth && !compact && explorer?.offsetWidth ? explorer.offsetLeft + explorer.offsetWidth + 12 : 13;
-  const base = Math.max(top + 72, floor - 22);
+  const stacked = compact ? w <= 490 : w <= narrowWidth;
+  const header = stacked ? controlsBottom + 24 : compact ? 124 : 174;
+  const top = controlsBottom ? Math.min(header, h * 0.43) : 36;
+  // In a stacked layout the compass sits between the horizon and the card.
+  // The card's offset includes the safe area, timeline height and any wrapped text.
+  const compassOffset = 38;
+  const lowerEdge = stacked && card?.offsetTop ? card.offsetTop : (timelineTop ?? h);
+  const horizon = controlsBottom ? lowerEdge - 18 - compassOffset : h - 70;
+  const base = Math.max(top + 44, horizon);
   const space = base - top;
+  const scaleLabels: [number, number][] = [];
   const labels = (
     text: string,
     x: number,
@@ -58,7 +59,7 @@ export function skyBackdrop(
     ctx.stroke();
   }
   const { span, x, y } = frameSky(w, h, center, top, base);
-  const r = Math.min(w * 0.385, (space + 12) * 0.47);
+  const r = Math.min(w * 0.385, compact || stacked ? space / 2 - 8 : (space + 12) * 0.47);
   const middle = top + space / 2;
   const point = (az: number, el: number): [number, number] => {
     if (!chart) return [x(az), y(el)];
@@ -121,13 +122,23 @@ export function skyBackdrop(
     );
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, w, h);
+    // In landscape the card covers the left edge. Leave room for the fullscreen button on the right.
+    const rightScale = compact && !stacked && controlsBottom && card?.offsetTop;
+    const sidebar = w > narrowWidth && !compact && explorer?.offsetWidth;
+    const scaleX = rightScale
+      ? w - card.offsetLeft - 76
+      : sidebar
+        ? explorer.offsetLeft + explorer.offsetWidth + 12
+        : 13;
     for (const el of [15, 30, 45, 60, 75, 90]) {
       if (space < 245 && el % 30) continue;
+      const row = y(el);
       ctx.beginPath();
-      ctx.moveTo(labelLeft + 31, y(el));
-      ctx.lineTo(w - 14, y(el));
+      ctx.moveTo(rightScale ? 14 : scaleX + 31, row);
+      ctx.lineTo(rightScale ? scaleX - 11 : w - 14, row);
       stroke("#d8ecff25");
-      labels(el + "°", labelLeft, y(el), "#c2daea", 11, "left");
+      labels(el + "°", scaleX, row, "#c2daea", 11, "left");
+      scaleLabels.push([scaleX + 10, row]);
     }
     // Periodic profiles keep the illustrative horizon continuous across north.
     for (let layer = 0; layer < 3; layer++) {
@@ -159,10 +170,10 @@ export function skyBackdrop(
       const major = az % 45 === 0;
       ctx.fillStyle = major ? "#d6edff" : "#bcd3e180";
       ctx.fillRect(px, base + 16, 1, major ? 9 : 4);
-      if (major) labels(dirs[az / 45]!, px, base + 38, "#e6f4ff", 13);
+      if (major) labels(dirs[az / 45]!, px, base + compassOffset, "#e6f4ff", 13);
       else if (az % 15 === 0 && w > 870) labels(az + "°", px, base + 37, "#91adc1", 11);
     }
   }
 
-  return { point, labels, circle, stroke };
+  return { point, labels, circle, stroke, scaleLabels };
 }

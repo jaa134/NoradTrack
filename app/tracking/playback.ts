@@ -1,3 +1,4 @@
+import { preciseClock } from "../lib/display";
 import { computed, ref, type Ref } from "vue";
 import type { Pass } from "../lib/orbit";
 export function playback(
@@ -18,14 +19,7 @@ export function playback(
     live = ref(true),
     time = ref(Date.now()),
     now = ref(time.value);
-  const clockText = computed(() =>
-    new Date(time.value).toLocaleTimeString(undefined, {
-      hourCycle: "h23",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    }),
-  );
+  const clockText = computed(() => preciseClock(time.value));
   function jump(t: number, speed = 0) {
     stopAt = 0;
     const active = passWindow.value;

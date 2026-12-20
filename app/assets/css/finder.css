@@ -257,3 +257,34 @@
     display: inline;
   }
 }
+.finder-subject small {
+  white-space: nowrap;
+  padding: 3px 8px;
+  border-radius: 20px;
+  color: #c1d7f3;
+  background: #bbd9ff14;
+}
+.finder-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px 12px;
+  flex-wrap: wrap;
+}
+.finder-status strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+[data-phase="Approaching"] .finder-subject small {
+  color: #ffe2ad;
+  background: #ffc15c1c;
+}
+[data-phase="Visible now"] .finder-subject small {
+  color: var(--accent);
+  background: #73fadd1a;
+}
+[data-phase="Approaching"] .finder-status strong,
+[data-phase="Visible now"] .finder-status strong {
+  color: var(--accent);
+  font-size: 15px;
+}

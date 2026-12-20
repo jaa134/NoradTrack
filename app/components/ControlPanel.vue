@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { satelliteName, timestamp } from "../lib/display";
   import { PhX, PhStar, PhArrowRight, PhMapPin, PhCheck, PhMagnifyingGlass } from "@phosphor-icons/vue";
   import { dayMs } from "../lib/catalogPolicy";
   import { useTracker } from "../stores/tracker";
@@ -35,9 +36,8 @@
         o.name.toUpperCase().includes(q) ||
         String(o.id).startsWith(q) ||
         o.code.toUpperCase().includes(q) ||
-        (o.id === 20580 && "HUBBLE".includes(q)) ||
         (o.id === 25544 && "INTERNATIONAL SPACE STATION".includes(q)) ||
-        (o.id === 48274 && "TIANGONG".includes(q)),
+        satelliteName(o.id, "").toUpperCase().includes(q),
     );
     return (exact ? [exact, ...list.filter((o) => o.id !== exact.id)] : list).slice(0, 100);
   });
@@ -57,8 +57,14 @@
   });
   let gesture: { y: number; id: number } | undefined;
   const shift = ref(0);
+  const sheet = ref<HTMLElement>();
+  watch(shift, (value) => {
+    const panel = sheet.value?.closest<HTMLElement>(".drawer");
+    if (value) panel?.style.setProperty("--shift", value + "px");
+    else panel?.style.removeProperty("--shift");
+  });
   function start(e: PointerEvent) {
-    if (e.pointerType === "mouse" || (e.target as HTMLElement).closest("button")) return;
+    if (!e.isPrimary || e.pointerType === "mouse" || (e.target as HTMLElement).closest("button")) return;
     gesture = { id: e.pointerId, y: e.clientY };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
@@ -77,8 +83,8 @@
 </script>
 <template>
   <div
+    ref="sheet"
     class="drawer-top"
-    :style="{ '--shift': shift + 'px' }"
     @pointerdown="start"
     @pointermove="drag"
     @pointercancel="cancelDrag"
@@ -94,10 +100,7 @@
       <PhX />
     </button>
   </div>
-  <div
-    class="drawer-body"
-    :style="{ transform: shift ? 'translateY(' + shift + 'px)' : undefined }"
-  >
+  <div class="drawer-body">
     <template v-if="s.panel === 'Search'">
       <div class="field">
         <PhMagnifyingGlass size="18" />
@@ -123,12 +126,12 @@
         class="result"
       >
         <button @click="choose(o.id)">
-          <strong>{{ o.name }}</strong>
+          <strong>{{ satelliteName(o.id, o.name) }}</strong>
           <small>NORAD {{ o.id }} · {{ o.code }}</small>
         </button>
         <button
           class="icon"
-          :aria-label="'Favorite ' + o.name"
+          :aria-label="'Favorite ' + satelliteName(o.id, o.name)"
           :aria-pressed="s.saved.includes(o.id)"
           @click="s.toggleSaved(o.id)"
         >
@@ -198,11 +201,11 @@
       >
         Showing the last saved orbits. The next update will retry automatically.
       </p>
-      <p v-if="s.checkedAt">Last successful catalog check<br />{{ new Date(s.checkedAt).toLocaleString() }}</p>
+      <p v-if="s.checkedAt">Last successful catalog check<br />{{ timestamp(s.checkedAt) }}</p>
       <p v-if="s.epoch">
         Median orbit epoch
         <br />
-        {{ new Date(s.epoch).toLocaleString() }}
+        {{ timestamp(s.epoch) }}
       </p>
       <p>
         Ride uses illustrative spacecraft models. Sky uses calculated bearings, elevations and catalog stars. The sky

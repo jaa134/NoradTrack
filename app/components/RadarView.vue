@@ -1,9 +1,10 @@
 <script setup lang="ts">
+  import { satelliteName, locationLabel, clock } from "../lib/display";
   import { PhMapPin, PhCrosshair, PhArrowRight, PhBroadcast } from "@phosphor-icons/vue";
   import { useCanvas, type Surface } from "../composables/useCanvas";
   import { useTracker } from "../stores/tracker";
   import { compass, featured, rad, type Pass } from "../lib/orbit";
-  import { clock, countdown } from "../lib/planner";
+  import { countdown } from "../lib/planner";
   import { overheadPoint } from "../lib/horizon";
   import type { Contact } from "../lib/radar";
   const s = useTracker();
@@ -21,7 +22,7 @@
         : contacts.value.filter((c) => saved.value.has(s.catalogue[c.index]?.id ?? 0)),
   );
   const nearest = computed(() => listed.value.find((c) => c.index === s.selectedInfo?.index));
-  const describe = (id: number) => (id === 48274 ? "Tiangong" : id === 25544 ? "ISS" : s.byID.get(id)?.name);
+  const describe = (id: number) => satelliteName(id, s.byID.get(id)?.name);
   const next = computed(() =>
     s.passes
       .filter((p) => p.visible && p.end.time > s.now && (filter.value !== "Favorites" || saved.value.has(p.id)))
@@ -152,7 +153,7 @@
         ctx.lineWidth = 4;
         ctx.strokeStyle = "#051423";
         ctx.font = "bold 12px system-ui";
-        const name = s.selectedInfo!.name.slice(0, 26),
+        const name = describe(s.selected).slice(0, 26),
           dx = x + (x > 0 ? -12 : 12);
         ctx.strokeText(name, dx, y);
         ctx.fillStyle = color;
@@ -233,14 +234,14 @@
           @click="s.panel = 'Location'"
         >
           <PhBroadcast />
-          {{ s.place.lat.toFixed(2) }}°, {{ s.place.lon.toFixed(2) }}°
+          {{ locationLabel(s.place) }}
           <PhMapPin />
         </button>
         <button
           v-if="nearest"
           @click="choose(s.selected)"
         >
-          {{ s.selectedInfo?.name }} · {{ compass(nearest.az) }} {{ Math.round(nearest.el) }}°
+          {{ describe(s.selected) }} · {{ compass(nearest.az) }} {{ Math.round(nearest.el) }}°
           <PhCrosshair />
         </button>
         <small>

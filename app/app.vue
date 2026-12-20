@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { satelliteName, locationLabel, clock } from "./lib/display";
   import {
     PhMagnifyingGlass,
     PhSlidersHorizontal,
@@ -29,7 +30,30 @@
   const s = useTracker();
   const { clean, collapsed, expanded, closeTimelineOutside, setTimeline, toggleClean, pass, playPause, open, onMode } =
     useExplorerControls(s);
-  const selectedName = computed(() => s.selectedInfo?.name ?? "No selection");
+  const summary = ref<HTMLElement>();
+  const indicators = ref<HTMLElement>();
+  const selectedName = computed(() =>
+    s.selectedInfo ? satelliteName(s.selected, s.selectedInfo.name) : "No selection",
+  );
+  const skyForecast = computed(() => s.mode === "Sky" && s.live && s.place && s.detail && s.detail.el < 0);
+  const nextPass = computed(() => (skyForecast.value && s.target && s.target.start.time > s.now ? s.target : null));
+  const untilPass = computed(() => {
+    if (!nextPass.value) return "";
+    const mins = Math.ceil((nextPass.value.start.time - s.now) / 60000);
+    return mins < 60 ? mins + " min" : Math.floor(mins / 60) + "h " + (mins % 60) + "m";
+  });
+  function openForecast() {
+    if (nextPass.value) s.previewPass(nextPass.value);
+    else {
+      s.planner.single = true;
+      s.planner.day = "";
+      s.planner.tab = "7 days";
+      s.days = 7;
+      s.planner.filter = true;
+      s.planner.scroll = 0;
+      s.panel = "Passes";
+    }
+  }
   const groupName = computed(
     () =>
       ({
@@ -41,6 +65,29 @@
         none: "Surface only",
       })[s.group],
   );
+  // Keep the viewport fixed while a touch gesture fades secondary controls.
+  const exploring = ref(false);
+  let gesture: { id: number; x: number; y: number } | undefined;
+  function beginExplore(e: PointerEvent) {
+    if (
+      e.pointerType !== "touch" ||
+      !e.isPrimary ||
+      s.panel ||
+      clean.value ||
+      !(e.target as Element).closest(".surface")
+    )
+      return;
+    gesture = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  }
+  function moveExplore(e: PointerEvent) {
+    if (gesture?.id === e.pointerId && !exploring.value && Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 9)
+      exploring.value = true;
+  }
+  function endExplore() {
+    gesture = undefined;
+    exploring.value = false;
+  }
+  watch([() => s.mode, () => s.panel, clean], endExplore);
   onMounted(() => {
     s.start();
     const params = new URLSearchParams(location.search);
@@ -57,9 +104,13 @@
 </script>
 <template>
   <main
-    :class="{ clean, collapsed, expanded, 'has-pass': !!pass, opened: !!s.panel }"
+    :class="{ clean, collapsed, expanded, exploring, 'has-pass': !!pass, opened: !!s.panel }"
     :data-mode="s.mode"
     @click="closeTimelineOutside"
+    @pointerdown.capture="beginExplore"
+    @pointermove.capture="moveExplore"
+    @pointerup.capture="endExplore"
+    @pointercancel.capture="endExplore"
   >
     <div
       :key="s.mode === 'Globe' || s.mode === 'Ride' ? 'space' : s.mode"
@@ -68,7 +119,11 @@
       <LazyFinderView v-if="s.finder" />
       <LazyRadarView v-else-if="s.mode === 'Radar'" />
       <LazyMapView v-else-if="s.mode === 'Map'" />
-      <LazySkyView v-else-if="s.mode === 'Sky'" />
+      <LazySkyView
+        v-else-if="s.mode === 'Sky'"
+        :summary="summary"
+        :indicators="indicators"
+      />
       <LazySpaceView
         v-else
         :key="s.renderVersion"
@@ -155,19 +210,17 @@
       <button
         class="chip glass"
         :title="groupName"
-        :aria-label="collapsed ? groupName : undefined"
         @click="open('Explore', $event)"
       >
         <span class="status-dot" />
         <PhStack size="18" />
-        <span>{{ groupName }}</span>
+        <span class="group-name">{{ groupName }}</span>
         <b>{{ s.mask.length.toLocaleString() }}</b>
       </button>
       <button
-        :aria-label="collapsed ? 'Tonight' : undefined"
         aria-keyshortcuts="T"
         class="chip glass night-button"
-        title="Tonight’s sky and passes"
+        title="Tonight"
         @click="open('Passes', $event)"
       >
         <PhMoonStars size="18" />
@@ -182,7 +235,7 @@
       >
         <PhMapPin size="18" />
         <span>
-          {{ s.place ? s.place.lat.toFixed(2) + "°, " + s.place.lon.toFixed(2) + "°" : "Set location" }}
+          {{ s.place ? locationLabel(s.place) : "Set location" }}
         </span>
       </button>
       <button
@@ -211,6 +264,7 @@
     </div>
     <div
       v-if="!clean && !s.panel"
+      ref="indicators"
       class="indicators"
       aria-live="polite"
     >
@@ -280,8 +334,9 @@
         !s.panel &&
         !s.picking
       "
+      ref="summary"
       class="summary glass"
-      :class="{ away: s.focusHint }"
+      :class="{ away: s.focusHint, opportunity: skyForecast }"
     >
       <button
         class="quick"
@@ -299,6 +354,12 @@
         >
           <PhNavigationArrow size="14" />
           {{ s.focusHint }}
+        </small>
+        <small
+          v-else-if="skyForecast"
+          class="up-next"
+        >
+          {{ nextPass ? "Next sighting in " + untilPass : s.calculating ? "Checking passes…" : "Below the horizon" }}
         </small>
         <small v-else-if="s.mode === 'Sky'">
           {{
@@ -351,6 +412,18 @@
         @click="s.select(0, false)"
       >
         <PhX />
+      </button>
+      <button
+        v-if="skyForecast && (nextPass || !s.calculating)"
+        class="opportunity-action"
+        @click="openForecast"
+      >
+        <span v-if="nextPass"
+          >{{ clock(nextPass.start.time) }} · {{ compass(nextPass.start.az) }} · {{ Math.round(nextPass.peak.el) }}°
+          peak</span
+        >
+        <span v-else>{{ s.predictionError ? "Forecast unavailable" : "None in 24 hours" }}</span>
+        <strong>{{ nextPass ? "Preview" : "7 days" }} <PhCaretRight :size="14" /></strong>
       </button>
     </div>
     <div

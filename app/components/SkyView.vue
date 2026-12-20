@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { satelliteName } from "../lib/display";
   import {
     PhCompass,
     PhCrosshair,
@@ -17,9 +18,12 @@
   import { paintSky, skyCache } from "../lib/sky";
   const sky = skyCache();
   const s = useTracker();
+  const props = defineProps<{ summary?: HTMLElement; indicators?: HTMLElement }>();
   const surface = ref<HTMLCanvasElement>();
+  const guide = ref<HTMLElement>();
   const controls = ref<HTMLElement>();
   let explorer: HTMLElement | null = null;
+  let timeline: HTMLElement | null = null;
   const resume = s.skyAim.id === s.selected && !s.passWindow;
   const bearing = ref(s.skyAim.bearing),
     following = ref(resume ? s.skyAim.following : true);
@@ -62,8 +66,18 @@
     return (pass.endReason === "shadow" ? "Shadow in " : "Window ends in ") + remaining;
   });
   const request = useCanvas(surface, draw, () => {
-    explorer = surface.value?.closest("main")?.querySelector<HTMLElement>(".actions") ?? null;
-    return [controls.value, explorer];
+    const main = surface.value?.closest("main");
+    explorer = main?.querySelector<HTMLElement>(".actions") ?? null;
+    timeline = main?.querySelector("footer") ?? null;
+    return [
+      surface.value?.parentElement,
+      controls.value,
+      explorer,
+      timeline,
+      guide.value,
+      props.summary,
+      props.indicators,
+    ];
   });
   function aimAtObject() {
     if (!following.value || s.skyChart || !current.value) return;
@@ -113,6 +127,9 @@
     }
     request();
   }
+  function bottom(element?: HTMLElement) {
+    return element?.offsetHeight ? element.offsetTop + element.offsetHeight : 0;
+  }
   function draw({ ctx, w, h }: Surface) {
     ctx.save();
     const angle = relative(target, center);
@@ -122,22 +139,23 @@
       request();
     }
     const chart = s.skyChart;
-    const { point, labels, circle, stroke } = skyBackdrop(
+    const { point, labels, circle, stroke, scaleLabels } = skyBackdrop(
       { ctx, w, h },
       {
         chart,
         center,
         bearing: bearing.value,
         explorer,
-        preview: !!s.passWindow,
-        controlsVisible: !!controls.value?.offsetHeight,
+        controlsBottom: Math.max(bottom(controls.value), bottom(props.indicators)),
+        card: guide.value ?? props.summary,
+        timelineTop: timeline?.offsetTop,
         place: s.place,
         time: s.time,
       },
     );
     if (s.place) {
       const frame = sky(s.place, s.time);
-      const avoid = current.value ? [point(current.value.az, current.value.el)] : [];
+      const avoid = current.value ? [...scaleLabels, point(current.value.az, current.value.el)] : scaleLabels;
       paintSky(ctx, frame, (pt) => point(pt.az, pt.el), w, h, s.showLines, s.showStars, false, avoid);
     }
     if (s.place && s.showPath) {
@@ -298,6 +316,7 @@
   </div>
   <div
     v-if="!s.panel && s.passWindow"
+    ref="guide"
     class="pass-guide glass"
   >
     <button
@@ -306,17 +325,7 @@
       @click="s.panel = 'Passes'"
     >
       <PhCaretLeft />
-      <b>
-        {{
-          s.selected === 48274
-            ? "Tiangong"
-            : s.selected === 25544
-              ? "ISS"
-              : s.selected === 20580
-                ? "Hubble"
-                : s.selectedInfo?.name
-        }}
-      </b>
+      <b>{{ satelliteName(s.selected, s.selectedInfo?.name) }}</b>
     </button>
     <span>Pass preview</span>
     <strong v-if="current">Look {{ bearingName(current.az) }} · {{ Math.round(current.el) }}° up</strong>
@@ -324,7 +333,7 @@
     <small>{{ instruction }}</small>
   </div>
   <div
-    v-else-if="!s.panel"
+    v-else-if="!s.panel && (current || !s.place || !s.selected)"
     class="sky-readout glass"
   >
     <template v-if="current">
@@ -335,10 +344,9 @@
     </template>
     <button
       v-else
-      @click="s.panel = !s.place ? 'Location' : !s.selected ? 'Search' : 'Passes'"
+      @click="s.panel = s.place ? 'Search' : 'Location'"
     >
       {{ hint }}
-      <span v-if="s.place && s.selected">· Passes</span>
       <PhArrowRight />
     </button>
   </div>

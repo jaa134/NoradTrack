@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { passMarks } from "../lib/display";
   import {
     PhPlay,
     PhPause,
@@ -60,7 +61,7 @@
   const clockZone = computed(
     () => zoneFmt.formatToParts(new Date(s.time)).find((e) => e.type === "timeZoneName")?.value,
   );
-  const markFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const marks = computed(() => (pass.value ? passMarks(pass.value) : []));
 </script>
 <template>
   <div
@@ -181,15 +182,15 @@
       />
       <div class="ticks">
         <button
-          v-for="(key, i) in ['start', 'peak', 'end'] as const"
-          :key="key"
-          :aria-pressed="s.time === pass[key].time"
-          @click="s.jump(pass[key].time)"
+          v-for="mark in marks"
+          :key="mark.time"
+          :aria-pressed="s.time === mark.time"
+          @click="s.jump(mark.time)"
         >
           <span>
-            {{ i === 0 ? "Start" : i === 1 ? "Peak" : pass.endReason === "shadow" ? "Shadow" : "End" }}
+            {{ mark.label }}
           </span>
-          <strong>{{ markFmt.format(pass[key].time) }}</strong>
+          <strong>{{ mark.text }}</strong>
         </button>
       </div>
     </div>

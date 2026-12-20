@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { satelliteName } from "../lib/display";
   import * as T from "three";
   import { OrbitControls } from "three/addons/controls/OrbitControls.js";
   import { createViewpoint } from "../rendering/viewpoint";
@@ -403,7 +404,7 @@
     class="marker tracked"
   >
     <i />
-    <span>{{ s.selectedInfo?.name }}</span>
+    <span>{{ satelliteName(s.selected, s.selectedInfo?.name) }}</span>
   </div>
   <div
     ref="observer"

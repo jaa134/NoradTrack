@@ -154,3 +154,36 @@ test("Finder keeps permission feedback visible and manual aiming usable", async 
   await page.locator(".finder canvas").press("ArrowRight");
   await expect(aim).toContainText("275°");
 });
+
+test("Finder guides the same predicted sighting through its live phases", async ({ page }) => {
+  const { tap, button } = controls(page);
+  await tap("Exit finder");
+  await tap("Tonight");
+  const subject = page.locator(".sky-pick > strong");
+  await expect(subject).toBeVisible();
+  await expect(page.locator(".drawer-body [role=status]")).toHaveCount(0);
+  const name = await subject.innerText();
+  await tap("Preview");
+  const { start, end } = await page.getByLabel("Pass time").evaluate((element: HTMLInputElement) => ({
+    start: Number(element.min),
+    end: Number(element.max),
+  }));
+  await tap("Back to forecasts");
+  await expect(subject).toHaveText(name);
+  await tap("Find in live finder");
+  const phase = page.locator(".finder-subject small");
+  await expect(page.locator(".finder-subject span")).toHaveText(name);
+  await expect(phase).toHaveText("Upcoming");
+  await expect(button("Center target")).toBeHidden();
+  await page.clock.setFixedTime(new Date(start - 120000));
+  await expect(phase).toHaveText("Approaching");
+  await expect(button("Center target")).toBeVisible();
+  await page.clock.setFixedTime(new Date((start + end) / 2));
+  await expect(phase).toHaveText("Visible now");
+  await expect(page.locator(".finder-status")).toContainText("left");
+  await page.clock.setFixedTime(new Date(end + 1000));
+  await expect(phase).toHaveText("Pass complete");
+  await expect(button("Center target")).toBeHidden();
+  await page.clock.setFixedTime(new Date(end + 21000));
+  await expect(phase).not.toHaveText("Pass complete");
+});
