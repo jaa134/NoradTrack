@@ -132,6 +132,16 @@ describe("Continuity", () => {
     expect(factor(432, true)).toBeLessThan(1);
     expect(factor(480, false)).toBe(1);
   });
+  it("tracks deliberate turns more quickly than small tremors", () => {
+    const start = deviceAxes(0, 90, 0, 0);
+    function fraction(degrees: number) {
+      const end = deviceAxes(degrees, 90, 0, 0);
+      return start.forward.angleTo(smoothAxes(start, end, 16).forward) / start.forward.angleTo(end.forward);
+    }
+    expect(fraction(1)).toBeLessThan(fraction(5));
+    expect(fraction(5)).toBeLessThan(fraction(15));
+    expect(fraction(90)).toBeCloseTo(1);
+  });
   it("smooths compass jitter through north without distorting the camera basis", () => {
     const a = deviceAxes(359, 90, 0, 0),
       b = deviceAxes(1, 90, 0, 0);

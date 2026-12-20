@@ -87,4 +87,4 @@ Verify the first cron output reports an updated record count. Compare `catalog-s
 
 ## Phone check after upload
 
-Open the HTTPS site directly on a phone. In Tonight, choose your position, then open a pass and go to Finder. Camera uses live time. Compass and Camera request access separately. Check a known direction, use Align N or adjust the field of view if needed, and close Finder to release video. A calendar reminder is downloaded as an event for import. No camera upload, notification service, paid map tiles or separate astronomy server is required.
+Open the HTTPS site directly on a phone. In Tonight, choose your position, then open a pass and go to Finder. Camera uses live time. Compass and Camera request access separately. Check a known direction, turn Compass off to verify manual aiming, and close Finder to release video. A calendar reminder is downloaded as an event for import. No camera upload, notification service, paid map tiles or separate astronomy server is required.

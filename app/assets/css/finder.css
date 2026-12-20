@@ -93,21 +93,90 @@
 }
 .finder-settings {
   grid-row: 2;
-  width: min(330px, calc(100% - 24px));
+  width: min(360px, calc(100% - 24px));
   max-height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 18px 20px 10px;
 }
-.finder-settings > small {
-  margin-top: var(--space-12);
+.finder-settings h3 {
+  margin: 0;
+  color: var(--accent);
 }
-.finder-settings input[type="range"] {
-  width: 100%;
-  margin: 12px 0;
+.finder .caution {
+  color: #ffda94;
 }
-.finder-settings label {
+.finder-heading,
+.finder-advanced summary,
+.finder-slider {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.finder-heading span {
+  font-size: var(--text-small);
+  color: var(--muted);
+}
+.finder-settings > h3 {
+  border-top: var(--border);
+  padding-top: 16px;
+  margin-top: 4px;
+}
+.finder-settings .row {
+  padding-inline: 0;
+  border: 0;
+}
+.finder-advanced summary {
+  min-height: 44px;
+  cursor: pointer;
+  font-size: var(--text-label);
+  color: var(--muted);
+  list-style: none;
+}
+.finder-advanced summary::-webkit-details-marker {
+  display: none;
+}
+.finder-advanced summary:hover,
+.finder-advanced[open] summary {
+  color: var(--fg);
+}
+.finder-advanced summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.finder-advanced[open] svg {
+  transform: rotate(180deg);
+}
+.finder-advanced > div {
+  display: grid;
+  gap: 6px;
+  padding: 0 0 12px;
+}
+.finder-advanced button {
+  font-size: var(--text-label);
+  background: #92cde91a;
+}
+.finder-advanced button:hover:enabled {
+  background: #92cde928;
+}
+.finder-advanced button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.finder-slider {
   flex-wrap: wrap;
+  margin-top: 12px;
+}
+.finder-slider span {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.finder-slider input {
+  width: 100%;
+  height: 32px;
+  margin: 2px 0;
+  accent-color: var(--accent);
 }
 .video-note {
   text-align: center;
@@ -127,8 +196,14 @@
     gap: 6px;
     padding-block: max(4px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-bottom));
   }
-  .finder-settings ~ .finder-bottom {
+}
+@media (max-height: 640px) {
+  .finder-settings ~ .finder-bottom:not(:has(.finder-message)),
+  .finder-settings ~ .finder-bottom > :not(.finder-message) {
     display: none;
+  }
+  .finder-settings ~ .finder-bottom .finder-message {
+    margin: 0;
   }
 }
 @media (max-width: 520px) {

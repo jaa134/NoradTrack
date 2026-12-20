@@ -109,8 +109,7 @@
 .layer-quick select {
   min-height: 38px;
 }
-.layer-set input[type="checkbox"],
-.layer-quick input[type="checkbox"] {
+:is(.layer-set, .layer-quick, .finder-settings) input[type="checkbox"] {
   appearance: none;
   width: 38px;
   height: 23px;
@@ -123,8 +122,7 @@
   display: flex;
   align-items: center;
 }
-.layer-set input[type="checkbox"]:before,
-.layer-quick input[type="checkbox"]:before {
+:is(.layer-set, .layer-quick, .finder-settings) input[type="checkbox"]:before {
   content: "";
   width: 15px;
   height: 15px;
@@ -132,19 +130,16 @@
   background: #c8d7e6;
   transition: transform 0.18s;
 }
-.layer-set input[type="checkbox"]:checked,
-.layer-quick input[type="checkbox"]:checked {
+:is(.layer-set, .layer-quick, .finder-settings) input[type="checkbox"]:checked {
   background: var(--accent);
   border-color: var(--accent);
 }
-.layer-set input[type="checkbox"]:checked:before,
-.layer-quick input[type="checkbox"]:checked:before {
+:is(.layer-set, .layer-quick, .finder-settings) input[type="checkbox"]:checked:before {
   transform: translateX(15px);
   background: #052526;
 }
 @media (forced-colors: active) {
-  .layer-set input[type="checkbox"],
-  .layer-quick input[type="checkbox"] {
+  :is(.layer-set, .layer-quick, .finder-settings) input[type="checkbox"] {
     appearance: auto;
   }
 }

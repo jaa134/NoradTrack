@@ -45,4 +45,8 @@ In Sky, set an observation point, select a satellite and choose Finder. The simu
 
 Camera and Compass each require an explicit action. Camera switches to the live device clock, requests video only and draws the sky locally over the feed. Closing Finder or hiding the page stops the tracks and orientation listeners. For a phone, use a top-level HTTPS page. Availability depends on browser permissions and device sensors. Manual pointing stays available when access is denied.
 
-When only relative orientation is available, face north and use Align N. Check the view against known stars, adjust the heading offset and field of view under Alignment settings, and keep the phone away from magnetic interference. Bearings, roll and lens alignment are approximate. The application does not correct for magnetic declination or lens distortion. The Finder overlay is a guide. The illustrated Moon and Sun discs are enlarged for readability.
+Turn on Compass to use the device heading. Finder shows **Low accuracy** when the phone reports a large uncertainty. If the device can only measure motion or tilt, Finder shows elevation guidance and hides direction markers until a bearing is available. If readings are interrupted, **Signal paused** marks the last direction. Tracking resumes automatically when readings return. Turn Compass off to aim manually.
+
+**Finder settings** shows the reported accuracy when available and lets you adjust field of view, stars and constellations. **Advanced alignment** is available when the device can track turns. Any heading correction lasts only for the current Compass session. A device bearing automatically replaces a reference set during relative motion.
+
+Bearings, roll and lens alignment are approximate. The application does not correct for magnetic declination or lens distortion. The Finder overlay is a guide. The illustrated Moon and Sun discs are enlarged for readability.

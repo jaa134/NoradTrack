@@ -1,12 +1,12 @@
 <script setup lang="ts">
-  import { PhX, PhCamera, PhCompass, PhCrosshair, PhSlidersHorizontal } from "@phosphor-icons/vue";
+  import { PhX, PhCaretDown, PhCamera, PhCompass, PhCrosshair, PhSlidersHorizontal } from "@phosphor-icons/vue";
   import { Vector3 } from "three";
   import { useCanvas, type Surface } from "../composables/useCanvas";
   import { useTracker } from "../stores/tracker";
   import { observerPosition, compass, featured } from "../lib/orbit";
   import { wrap } from "../lib/horizon";
   import { direction, localAxes, paintSky, skyCache } from "../lib/sky";
-  import { manualAxes, turnAxes, viewProjection } from "../lib/pointing";
+  import { manualAxes, viewProjection } from "../lib/pointing";
   import { useDeviceSession } from "../composables/useDeviceSession";
   import { finderDevices } from "../tracking/finderDevices";
   import { clock, countdown } from "../lib/planner";
@@ -14,16 +14,16 @@
     surface = ref<HTMLCanvasElement>(),
     video = ref<HTMLVideoElement>();
   const settings = ref(false);
-  const alignmentButton = ref<HTMLButtonElement>();
-  function dismissAlignment(event: KeyboardEvent) {
+  const settingsButton = ref<HTMLButtonElement>();
+  function dismissSettings(event: KeyboardEvent) {
     if (!settings.value || event.key !== "Escape") return;
     event.stopPropagation();
     settings.value = false;
-    alignmentButton.value?.focus();
+    settingsButton.value?.focus();
   }
   const az = ref(0),
     el = ref(24),
-    offset = ref(0),
+    offset = ref<number>(),
     field = ref(68);
   const caption = ref(""),
     message = ref(""),
@@ -32,18 +32,45 @@
   const request = useCanvas(surface, draw);
   const sky = skyCache();
   const {
-    raw,
+    currentAxes,
     camera,
     sensors,
     waiting,
-    calibrate,
+    accuracy,
+    status,
+    relativeOnly,
+    canAlign,
+    alignmentMessage,
     requesting,
     toggleCamera,
     stopCamera,
     toggleSensors,
     stopSensors,
     align,
+    resetHeading,
   } = finderDevices({ video, az, el, offset, guided, message, request, s });
+
+  const statusText = {
+    manual: "Manual · drag to aim",
+    waiting: "Waiting for compass",
+    compass: "Device compass",
+    limited: "Low accuracy",
+    relative: "Relative motion",
+    tilt: "No heading",
+    interrupted: "Signal paused",
+    adjusted: "Adjusted heading",
+  };
+  const compassEnabled = computed(() => sensors.value || waiting.value);
+  function changeCompass(event: Event) {
+    // The native checkbox has already flipped. An unsupported device can reject
+    // the request without a state change, so let the sensor session drive it.
+    (event.target as HTMLInputElement).checked = compassEnabled.value;
+    void toggleSensors();
+  }
+  function adjustHeading(event: Event) {
+    offset.value = (event.target as HTMLInputElement).valueAsNumber;
+    alignmentMessage.value = "";
+  }
 
   const target = computed(() => {
     const pass = s.target;
@@ -121,23 +148,28 @@
   }
   function draw({ ctx, w, h }: Surface) {
     if (!s.place) return;
-    const axes = raw.value ? turnAxes(raw.value, offset.value) : manualAxes(az.value, el.value);
+    const axes = currentAxes() ?? manualAxes(az.value, el.value);
     const { locate, aim } = viewProjection(axes, w, h, field.value);
-    caption.value = compass(aim.az) + " " + (Math.round(aim.az) % 360) + "° · " + Math.round(aim.el) + "°";
-    const frame = sky(s.place, s.time);
-    paintSky(
-      ctx,
-      frame,
-      ({ v }) => {
-        const p = locate(v);
-        return p.z > 0.01 ? [p.x, p.y] : null;
-      },
-      w,
-      h,
-      s.showLines,
-      s.showStars,
-      true,
-    );
+    const relative = relativeOnly.value;
+    const elevation = Math.round(aim.el) + "°";
+    caption.value = relative
+      ? "Tilt " + elevation
+      : compass(aim.az) + " " + (Math.round(aim.az) % 360) + "° · " + elevation;
+    if (!relative) {
+      paintSky(
+        ctx,
+        sky(s.place, s.time),
+        ({ v }) => {
+          const p = locate(v);
+          return p.z > 0.01 ? [p.x, p.y] : null;
+        },
+        w,
+        h,
+        s.showLines,
+        s.showStars,
+        true,
+      );
+    }
     ctx.lineWidth = 1;
     ctx.font = "600 12px system-ui";
     ctx.textAlign = "center";
@@ -155,9 +187,9 @@
       const p = locate(direction(i, 0));
       if (p.z <= 0) continue;
       ctx.fillRect(p.x, p.y, 2, 2);
-      if (i % 30 === 0) ctx.fillText(i % 90 === 0 ? compass(i) : i + "°", p.x, p.y + 15);
+      if (!relative && i % 30 === 0) ctx.fillText(i % 90 === 0 ? compass(i) : i + "°", p.x, p.y + 15);
     }
-    if (s.data) {
+    if (s.data && !relative) {
       const local = localAxes(s.place),
         observer = new Vector3(...observerPosition(s.place));
       for (const id of new Set([...featured, ...s.saved])) {
@@ -180,9 +212,22 @@
     const t = target.value;
     ring(w / 2, h / 2, 19, "#e1f7ffab");
     ring(w / 2, h / 2, 2, "#fff");
-    if (!t) return;
-    const pt = locate(direction(t.az, t.el));
+    if (!t || status.value === "interrupted") return;
     const accent = "#77ffda";
+    // Without a north reference, only elevation can be compared to the target.
+    if (relative) {
+      const difference = Math.round(t.el - aim.el);
+      ctx.fillStyle = accent;
+      ctx.fillText(
+        Math.abs(difference) <= 1
+          ? "At target elevation"
+          : `Tilt ${difference > 0 ? "up" : "down"} ${Math.abs(difference)}°`,
+        w / 2,
+        h / 2 - 34,
+      );
+      return;
+    }
+    const pt = locate(direction(t.az, t.el));
     ctx.fillStyle = accent;
     ctx.lineWidth = 2;
     const maxX = w / 2 - 38,
@@ -218,9 +263,12 @@
     stopSensors();
   });
   onMounted(() => {
-    document.addEventListener("keydown", dismissAlignment);
+    document.addEventListener("keydown", dismissSettings);
     if (target.value) center();
     request();
+  });
+  watch(sensors, () => {
+    drag = null;
   });
   watch(target, () => {
     if (guided.value && !sensors.value) center();
@@ -228,7 +276,7 @@
   });
   watch([az, el, offset, field, () => s.data, () => s.target, () => s.showLines, () => s.showStars], request);
   onBeforeUnmount(() => {
-    document.removeEventListener("keydown", dismissAlignment);
+    document.removeEventListener("keydown", dismissSettings);
   });
 </script>
 <template>
@@ -244,7 +292,7 @@
       ref="surface"
       class="surface"
       tabindex="0"
-      aria-label="Sky finder. Drag or use arrow keys to aim."
+      :aria-label="sensors ? 'Sky finder. Move your device to aim.' : 'Sky finder. Drag or use arrow keys to aim.'"
       @pointerdown="begin"
       @pointermove="move"
       @pointerup="drag = null"
@@ -261,50 +309,97 @@
       </button>
       <div class="glass aim-label">
         {{ caption }}
-        <small>
-          {{ sensors ? (calibrate ? "Relative · align north" : "Device compass") : "Manual · drag to aim" }}
+        <small
+          role="status"
+          :class="{ caution: status === 'limited' || status === 'interrupted' }"
+        >
+          {{ statusText[status] }}
         </small>
       </div>
       <button
-        ref="alignmentButton"
+        ref="settingsButton"
         class="glass icon"
-        aria-label="Alignment settings"
+        aria-label="Finder settings"
+        :aria-controls="settings ? 'finder-settings' : undefined"
         :aria-expanded="settings"
         @click="settings = !settings"
       >
         <PhSlidersHorizontal />
       </button>
     </div>
-    <div
+    <section
       v-if="settings"
+      id="finder-settings"
+      aria-label="Finder settings"
       class="finder-settings glass"
     >
-      <label>
-        Field of view · {{ field }}°
+      <div class="finder-heading">
+        <h3>Heading</h3>
+        <span
+          v-if="accuracy != null && status !== 'interrupted'"
+          :class="{ caution: status === 'limited' }"
+        >
+          Accuracy ±{{ Math.round(accuracy) }}°
+        </span>
+      </div>
+      <label class="row">
+        Use device heading
+        <input
+          type="checkbox"
+          :checked="compassEnabled"
+          @change="changeCompass"
+        />
+      </label>
+      <details
+        v-if="canAlign"
+        class="finder-advanced"
+      >
+        <summary>Advanced alignment <PhCaretDown :size="16" /></summary>
+        <div>
+          <small>For this session only. Face north with your phone near level to set a reference.</small>
+          <label class="finder-slider">
+            Heading offset <span>{{ offset ?? 0 }}°</span>
+            <input
+              aria-label="Heading offset"
+              :value="offset ?? 0"
+              type="range"
+              min="-180"
+              max="180"
+              :disabled="relativeOnly || status === 'interrupted'"
+              @input="adjustHeading"
+            />
+          </label>
+          <button
+            :disabled="status === 'interrupted'"
+            @click="align"
+          >
+            Align with north
+          </button>
+          <button
+            :disabled="offset == null"
+            @click="resetHeading"
+          >
+            Reset to device heading
+          </button>
+          <small
+            v-if="alignmentMessage"
+            role="status"
+          >
+            {{ alignmentMessage }}
+          </small>
+        </div>
+      </details>
+      <h3>Sky view</h3>
+      <label class="finder-slider">
+        Field of view <span>{{ field }}°</span>
         <input
           v-model.number="field"
+          aria-label="Field of view"
           type="range"
           min="35"
           max="110"
         />
       </label>
-      <template v-if="sensors">
-        <label>
-          Heading offset · {{ offset }}°
-          <input
-            v-model.number="offset"
-            type="range"
-            min="-180"
-            max="180"
-          />
-        </label>
-        <button
-          class="row"
-          @click="align"
-        >
-          I’m facing north · Align
-        </button>
-      </template>
       <label class="row">
         Stars
         <input
@@ -319,10 +414,7 @@
           type="checkbox"
         />
       </label>
-      <small>
-        Match known stars to adjust alignment. Compass and lens estimates can drift. Camera video stays on your device.
-      </small>
-    </div>
+    </section>
     <div class="finder-bottom glass">
       <div class="finder-subject">
         <span>{{ s.selected === 48274 ? "Tiangong" : s.selectedInfo?.name }}</span>
@@ -330,11 +422,11 @@
       </div>
       <div class="finder-status">{{ label }}</div>
       <div
-        v-if="message || calibrate"
+        v-if="message"
         role="status"
         class="finder-message"
       >
-        {{ message || "Face north and align in settings before following the arrow." }}
+        {{ message }}
       </div>
       <div class="finder-actions">
         <button
@@ -350,7 +442,7 @@
           @click="toggleSensors"
         >
           <PhCompass />
-          {{ waiting ? "Waiting…" : sensors ? "Manual" : "Compass" }}
+          {{ waiting ? "Waiting…" : "Compass" }}
         </button>
         <button
           v-if="!sensors"
@@ -361,12 +453,6 @@
           @click="center"
         >
           <PhCrosshair />
-        </button>
-        <button
-          v-else
-          @click="align"
-        >
-          Align N
         </button>
       </div>
       <small

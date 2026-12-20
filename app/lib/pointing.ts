@@ -21,23 +21,30 @@ export function deviceAxes(alpha: number, beta: number, gamma: number, screen: n
     up: new Vector3(0, 1, 0).applyMatrix4(m),
   };
 }
-// Interpolate complete camera orientations to avoid wrapping at north or
-// introducing skew near the zenith. Reset after loss of signal or rotation.
-export function smoothAxes(previous: Axes | undefined, next: Axes, dt: number): Axes {
-  if (!previous || dt > 350 || dt < 0) return next;
-  const q = (axes: Axes) =>
-    new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(axes.right, axes.up, axes.forward.clone().negate()));
-  const start = q(previous),
-    end = q(next);
-  const delta = start.angleTo(end);
-  if (delta > 1.3) return next;
-  const tau = delta > 0.14 ? 32 : 90;
-  const turn = start.slerp(end, 1 - Math.exp(-Math.max(4, dt) / tau));
+function rotation(axes: Axes) {
+  const basis = new Matrix4().makeBasis(axes.right, axes.up, axes.forward.clone().negate());
+  return new Quaternion().setFromRotationMatrix(basis);
+}
+function rotatedAxes(turn: Quaternion): Axes {
   return {
     forward: new Vector3(0, 0, -1).applyQuaternion(turn),
     right: new Vector3(1, 0, 0).applyQuaternion(turn),
     up: new Vector3(0, 1, 0).applyQuaternion(turn),
   };
+}
+export function blendAxes(previous: Axes, next: Axes, fraction: number): Axes {
+  return rotatedAxes(rotation(previous).slerp(rotation(next), fraction));
+}
+// Filter small tremors more strongly than deliberate pans. Interpolate the
+// whole camera basis so a turn through north or over the zenith stays continuous.
+export function smoothAxes(previous: Axes | undefined, next: Axes, dt: number): Axes {
+  if (!previous || dt > 350 || dt < 0) return next;
+  const start = rotation(previous);
+  const end = rotation(next);
+  const delta = start.angleTo(end);
+  if (delta > 1.3) return next;
+  const tau = delta < 0.035 ? 150 : delta > 0.14 ? 32 : 85;
+  return rotatedAxes(start.slerp(end, 1 - Math.exp(-Math.max(4, dt) / tau)));
 }
 export function turnAxes(a: Axes, heading: number) {
   const z = new Vector3(0, 0, 1);
