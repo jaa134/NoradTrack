@@ -111,7 +111,7 @@ function recoverCatalog(string $target, string $saved): void
     if (isset($current)) {
         try {
             $public = inspectCatalog($current);
-        } catch (RuntimeException) {
+        } catch (RuntimeException $invalidCatalog) {
             $public = null;
         }
         if ($public && $public['epoch'] >= $previous['epoch'] &&
@@ -167,7 +167,8 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
         }
         echo refreshCatalog($directory, __DIR__, time(), 'downloadCatalog') . PHP_EOL;
     } catch (Throwable $error) {
-        fwrite(STDERR, $error->getMessage() . PHP_EOL);
+        // Keep errors visible in cron dashboards that only show standard output.
+        echo 'Catalog update failed. ' . $error->getMessage() . PHP_EOL;
         exit(1);
     }
 }

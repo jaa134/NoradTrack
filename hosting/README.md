@@ -62,12 +62,12 @@ The optional NASA daily cloud layer is separate from the orbital catalog. It use
 
 ## Scheduled data refresh
 
-Install the current [updater](update-catalog.php) in a writable private directory outside both websites. It needs PHP CLI 8.1 or newer with cURL and ctype. Pass the absolute path to the subdomain’s writable `data` directory as its first argument.
+Install the current [updater](update-catalog.php) in a writable private directory outside both websites. Use a supported PHP CLI version with cURL and ctype. Check the command-line version separately from the website’s PHP settings. [Hostinger supports version-specific PHP commands](https://www.hostinger.com/ca/tutorials/how-to-check-your-php-version/). For example, run `/opt/alt/php84/usr/bin/php -v` in the terminal to verify PHP 8.4 is installed. Use the same executable in your custom cron command. Pass the absolute path to the subdomain’s writable `data` directory as its first argument.
 
 If you already have a validated catalog, save a copy beside the updater as `catalog-latest.csv` before switching to Git. In hPanel, use a single cron job every five minutes to check for an overwritten or missing CSV. A local restore uses the private copy and can take up to one cron interval after a deployment. The updater still contacts CelesTrak at most once every two hours. Adjust the example paths to match the account and actual website root.
 
 ```sh
-php /home/ACCOUNT/domains/jacob-alspaw.com/update-catalog.php /home/ACCOUNT/domains/jacob-alspaw.com/public_html/noradtrack/data
+/opt/alt/php84/usr/bin/php /home/ACCOUNT/domains/jacob-alspaw.com/update-catalog.php /home/ACCOUNT/domains/jacob-alspaw.com/public_html/noradtrack/data
 ```
 
 The job requests a compressed CSV and checks the header, required numeric fields, unique positive identifiers, UTC dates and orbital ranges. It requires at least 1,000 records. A replacement must retain at least 90% of the previous count and its median orbit epoch may move back at most six hours. Invalid updates leave the existing file in place. A successful update replaces the file by a same-directory rename.

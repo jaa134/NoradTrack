@@ -13,7 +13,7 @@ function rejects(callable $operation, string $reason): void
     try {
         $operation();
     } catch (RuntimeException $error) {
-        check(str_contains($error->getMessage(), $reason), $error->getMessage());
+        check(strpos($error->getMessage(), $reason) !== false, $error->getMessage());
         return;
     }
     throw new RuntimeException('Expected rejection for ' . $reason);
@@ -50,7 +50,8 @@ mkdir($directory);
 try {
     $start = 1800000000;
     $attempts = 0;
-    $run = function (int $slot, int $status, string|false $body) use ($directory, $start, &$attempts): string {
+    /** @param string|false $body */
+    $run = function (int $slot, int $status, $body) use ($directory, $start, &$attempts): string {
         return refreshCatalog($directory, $directory, $start + $slot * 7200, function () use ($status, $body, &$attempts) {
             $attempts++;
             return [$status, $body, 'fixture'];
