@@ -1,0 +1,1 @@
+function e(e){let t,n=!1;function r(){n||t!==void 0||document.hidden||(t=requestAnimationFrame(()=>{t=void 0,!n&&!document.hidden&&e()}))}return document.addEventListener(`visibilitychange`,r),{request:r,dispose:function(){n=!0,document.removeEventListener(`visibilitychange`,r),t!==void 0&&cancelAnimationFrame(t),t=void 0}}}export{e as t};

@@ -1,0 +1,20 @@
+# Shared hosting. Unhashed files must remain revalidatable.
+<IfModule mod_deflate.c>
+  <IfModule mod_filter.c>
+    AddOutputFilterByType DEFLATE text/csv text/css text/html text/javascript application/javascript application/json image/svg+xml
+  </IfModule>
+</IfModule>
+<IfModule mod_mime.c>
+  AddType text/csv .csv
+</IfModule>
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|csv|json)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  <FilesMatch "\.(webp|svg)$">
+    Header set Cache-Control "public, max-age=86400"
+  </FilesMatch>
+  <FilesMatch "\.(js|css)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
