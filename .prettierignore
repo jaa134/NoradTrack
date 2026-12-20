@@ -1,11 +1,16 @@
-## Dependency directories
-node_modules
-
-## Build output
+# Dependencies and generated files
+node_modules/
+.nuxt/
+.output/
+.nitro/
 dist
+coverage/
+package-lock.json
 
-## TypeScript cache
-*.tsbuildinfo
+# Static assets and compact data
+public/
+app/assets/data/
 
-## OS specific files
-.DS_Store
+# Playwright local output
+playwright-report/
+test-results/

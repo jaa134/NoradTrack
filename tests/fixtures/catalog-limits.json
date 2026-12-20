@@ -1,0 +1,8 @@
+[
+  { "count": 999, "previous": 0, "hours": 0, "accepted": false },
+  { "count": 1000, "previous": 0, "hours": 0, "accepted": true },
+  { "count": 1080, "previous": 1200, "hours": -6, "accepted": true },
+  { "count": 1079, "previous": 1200, "hours": 0, "accepted": false },
+  { "count": 1200, "previous": 1200, "hours": -7, "accepted": false },
+  { "count": 1200, "previous": 1200, "hours": 4, "accepted": true }
+]

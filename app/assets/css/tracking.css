@@ -1,0 +1,328 @@
+.marker.tracked i {
+  box-shadow:
+    0 0 0 2px #8ffbe2,
+    0 0 0 8px #61f3cc26,
+    0 0 22px #50ffd8;
+}
+.marker.tracked {
+  gap: var(--space-12);
+}
+.marker.tracked span {
+  color: #b5ffeb;
+  background: #082827f5;
+  border-color: #74eacd99;
+  font-size: var(--text-label);
+}
+.summary .where {
+  color: #ffda9f;
+  gap: 5px;
+  font-size: var(--text-small);
+}
+.summary .recenter {
+  color: var(--accent);
+  background: #123642;
+}
+.summary .quick {
+  overflow: hidden;
+}
+.summary .object-name {
+  max-width: 100%;
+  min-width: 0;
+}
+.summary .object-name .object-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+main[data-mode="Map"] .summary.away .quick {
+  grid-row: span 3;
+}
+.live:not(.on) {
+  color: #ffe0a5;
+  background: #3a2e20;
+  border-color: #aa8053;
+  letter-spacing: 0.55px;
+}
+.live:not(.on) .status-dot {
+  display: none;
+}
+.timestamp .preview-dot {
+  color: #ffd08e;
+}
+.previewing .pass-range {
+  height: auto;
+}
+.previewing .pass-range input {
+  height: 19px;
+}
+.previewing .pass-range .ticks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.previewing .pass-range .ticks button {
+  display: flex;
+  gap: 5px;
+  min-height: 31px;
+  background: #12273d;
+  border-radius: 9px;
+  color: #c8dbea;
+  padding: 2px;
+  font-size: var(--text-small);
+}
+.previewing .pass-range .ticks strong {
+  white-space: nowrap;
+  color: inherit;
+  font-size: var(--text-small);
+}
+.previewing .pass-range .ticks button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #062124;
+}
+.previewing .pass-range .ticks button:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.clean .pass-guide {
+  display: none;
+}
+.pass-guide {
+  position: absolute;
+  right: var(--pad);
+  bottom: calc(var(--bottom) + var(--dock) + 19px);
+  padding: 8px 15px 13px;
+  min-width: 266px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 10px;
+  max-width: 350px;
+}
+.pass-guide .pass-back {
+  font-size: 14px;
+  color: var(--accent);
+  justify-content: flex-start;
+  min-width: 0;
+  padding: 0;
+  min-height: 35px;
+  gap: var(--space-4);
+  text-align: left;
+}
+.pass-guide .pass-back b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pass-guide > span {
+  font-size: var(--text-caption);
+  letter-spacing: 0.35px;
+  font-weight: 630;
+  padding: 4px 9px;
+  color: #ffda99;
+  background: #3c3025;
+  border-radius: 24px;
+}
+.pass-guide strong,
+.pass-guide small {
+  grid-column: 1/-1;
+}
+.pass-guide strong {
+  font-size: 19px;
+  letter-spacing: -0.3px;
+}
+.pass-guide small {
+  font-size: var(--text-label);
+  color: #c1d6e4;
+}
+@media (--wide) and (--tall) {
+  .pass-guide {
+    top: 92px;
+    bottom: auto;
+  }
+  main[data-mode="Sky"].has-pass .ride-controls {
+    top: 88px;
+  }
+  .summary.away .recenter {
+    margin-left: auto;
+  }
+  .summary.away .favorite {
+    margin-left: 0;
+  }
+}
+@media (--wide) and (max-width: 1130px) and (--tall) {
+  .previewing .pass-range .ticks button {
+    flex-direction: column;
+    gap: 0;
+    font-size: var(--text-caption);
+  }
+  .pass-guide {
+    top: 150px;
+    max-width: min(320px, 35vw);
+  }
+}
+@media (--narrow) and (--tall) {
+  main.has-pass {
+    --dock: 127px;
+  }
+  footer.previewing.glass {
+    height: var(--dock);
+    gap: 2px 6px;
+  }
+  .previewing .pass-range {
+    height: 65px;
+  }
+  .previewing .pass-range .ticks button {
+    min-height: 43px;
+    flex-direction: column;
+    gap: 0;
+  }
+  .previewing .pass-range .ticks span {
+    font-size: var(--text-caption);
+  }
+  .previewing .pass-range .ticks strong {
+    font-size: var(--text-label);
+  }
+  .timestamp:has(.preview-dot) small {
+    font-size: 10px;
+  }
+  .timestamp .preview-dot {
+    display: none;
+  }
+  .live:not(.on) {
+    padding: 0 9px;
+    font-size: 10px;
+  }
+  .pass-guide {
+    bottom: calc(var(--bottom) + var(--dock) + 8px);
+    left: var(--pad);
+    right: calc(var(--pad) + 54px);
+    padding: 3px 11px 9px;
+    min-width: 0;
+    max-width: 410px;
+    gap: 0 5px;
+  }
+  .pass-guide .pass-back {
+    min-height: 34px;
+    font-size: var(--text-label);
+  }
+  .pass-guide strong {
+    font-size: 17px;
+  }
+  .pass-guide small {
+    font-size: var(--text-small);
+  }
+  .pass-guide > span {
+    letter-spacing: 0;
+    font-size: var(--text-caption);
+  }
+  .summary .quick {
+    padding-inline: 5px;
+  }
+  .summary .object-name {
+    gap: 5px;
+  }
+  .summary.away .where {
+    font-size: var(--text-caption);
+    gap: 2px;
+  }
+  .summary.away .where svg {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  .summary.away .icon {
+    width: 37px;
+  }
+  .previewing .playback select {
+    display: none;
+  }
+  .timestamp small {
+    font-size: 10px;
+  }
+}
+@media (--short) {
+  .pass-guide {
+    min-width: 0;
+    bottom: 68px;
+    right: auto;
+    left: 10px;
+    gap: 0 8px;
+    padding: 3px 10px 7px;
+  }
+  .pass-guide .pass-back {
+    min-height: 26px;
+    font-size: var(--text-small);
+  }
+  .pass-guide strong {
+    font-size: 14px;
+  }
+  .pass-guide small {
+    font-size: var(--text-caption);
+  }
+  .previewing .pass-range .ticks button {
+    font-size: 10px;
+    gap: 0;
+    min-height: 20px;
+  }
+  .previewing .pass-range .ticks strong {
+    display: none;
+  }
+  .previewing .pass-range input {
+    height: 16px;
+  }
+}
+
+@media (max-width: 490px) and (--short) {
+  main.has-pass,
+  main.expanded {
+    --dock: 98px;
+  }
+  footer.glass {
+    height: var(--dock);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 2px 5px;
+    padding: 4px 8px;
+  }
+  footer:not(.previewing) .scrub {
+    display: none;
+  }
+  main.expanded footer .scrub,
+  footer.previewing .pass-range {
+    display: block;
+    height: auto;
+    width: 100%;
+  }
+  .timestamp .preview-dot {
+    display: none;
+  }
+  .pass-guide {
+    bottom: calc(var(--bottom) + var(--dock) + 6px);
+    max-width: calc(100% - 76px);
+  }
+}
+@media (--small-phone) and (--tall) {
+  .pass-guide strong {
+    font-size: 15px;
+  }
+  .pass-guide .pass-back {
+    min-height: 29px;
+  }
+  .pass-guide small {
+    font-size: 11.5px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .marker.tracked i {
+    animation: acquire 0.36s ease-out;
+  }
+  @keyframes acquire {
+    from {
+      transform: scale(1.65);
+      opacity: 0.3;
+    }
+    to {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+}

@@ -1,5 +1,4 @@
 export default {
-  '*.{html,css,json,md}': ['prettier --write'],
-  '*.{js,ts}': ['eslint --fix --quiet', 'prettier --write'],
-  '*.vue': ['eslint --fix --quiet', 'stylelint --fix', 'prettier --write'],
+  "*.{js,mjs,ts,vue}": ["eslint --fix --max-warnings=0", "prettier --write"],
+  "*.{css,html,json,md,yml,yaml}": "prettier --write",
 };

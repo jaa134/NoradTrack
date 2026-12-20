@@ -1,0 +1,48 @@
+# Explorer guide
+
+## Navigation and shortcuts
+
+- Drag to orbit Earth, pinch or scroll to zoom, and select a dot to view its details. Tap × beside the star on the tracking card to clear the selection. Clearing it in Ride returns you to Globe. Your favorites stay saved. When a selected object moves behind Earth or outside the view, use the crosshair on its card to center it. Search by name, object ID or NORAD ID. Press / for search and Escape to close a panel.
+- Switch between Globe, Map, Ride, Sky and Radar. Globe and Ride share a camera transition that respects the device’s reduced-motion preference. Switching views keeps the selected satellite and time.
+- On desktop, collapse the sidebar for more space and select an object to open its details. On phones, use the bottom bar to change views. Swipe down on a panel header to close it. Layer settings includes Battery saver and optional Touch feedback on devices that support vibration.
+- With panels closed, keys 1–5 switch to Globe, Map, Ride, Sky and Radar in that order. B toggles the sidebar, L opens Layers, T opens Tonight and F opens Finder once a location is set. Space pauses or resumes playback when a control is not focused. Expand the timeline to play a full day in one minute.
+
+## Globe, Map and Ride
+
+- Open Layer settings and expand Earth to switch between Earth and Atlas or adjust lighting, cloud cover and terrain. Use Orbital overlays for the footprint and orbital plane. Environment includes the Moon and cinematic tour. Performance includes Battery saver. Save satellites with the star and choose Favorites from All satellites to plot a custom group.
+- In Globe, use Layers to inspect Earth’s full shadow and penumbra, the selected orbital plane, ascending node, inclination and direction of travel. Color tracks by sunlight or altitude. The formation view groups nearby objects by launch or known constellation within the current filter. These are illustrative groupings. The velocity arrow shows direction and the shadow overlay is shortened for display.
+- Open Layers in Map to choose Dark, Light or Satellite, adjust labels, show twilight bands or group nearby markers. Tap a numbered cluster to zoom in. The ground track follows the selection. A dashed footprint shows its geometric horizon. Map and Globe share a geographic center when switching views.
+- In Ride, look Ahead along the orbit or Down toward Earth. Drag or focus the view and use the arrow keys to look around. Press Home or choose the recenter control to reset the camera. Chase uses WebGL 2 and shows enlarged illustrative models for the ISS, Hubble, GPS and Starlink. Other objects use a generic spacecraft. On devices without WebGL 2, a software renderer supports Globe, Ahead and Down. All camera angles are simulated from orbital motion. Vehicle attitude and camera telemetry are unavailable.
+- Open Layer settings from Globe to visit the Moon, zoom out to its orbit, see the selected satellite’s horizon footprint or display a reference shell. The shells use spherical altitudes of 550 km, 20,200 km and 35,786 km. The footprint assumes a spherical Earth and an unobstructed view to the geometric horizon. It does not account for antenna patterns or terrain.
+- Start the cinematic tour in Layer settings. The one-minute loop visits Earth, the selected spacecraft, its forward view and the Moon. Escape or the corner button exits. Reduced motion uses discrete shots. Three-dimensional layers and tours require WebGL 2.
+
+## Time and sharing
+
+- Pause time, drag the timeline or choose a positive or negative rate. Select the clock to see today and the next seven dates. Selecting a date uses the current local time of day on that date. Press Escape or tap outside the timeline to collapse it. Go live resynchronizes with the device clock.
+- Hosted links include the selected object and view. Paused or simulated links include the chosen instant. Coordinates stay out of links.
+
+## Tonight, Sky and Radar
+
+- Open Tonight and choose an observation point. You can enter an elevation in metres. Location stays in session memory. The main card recommends a sighting. Select a marker on the timeline to change that card. Preview pauses Sky at the peak. Find opens the live Finder. The calendar button downloads an event with a ten-minute alarm. Import it into a calendar that supports alarms.
+- Next 24 hours and 7 days cover the selected, saved and featured objects plus a short list of observation targets. Choose a minimum elevation between 5° and 60° to avoid low passes. The card estimates brightness and explains when a viewing window ends. Disable the visibility filter to inspect other passes.
+- In Sky, Horizon shows the compass direction and elevation above the horizon. Drag to pan and use the crosshair to resume following. Solid and dashed lines show the past and future path. Chart looks upward with east on the left when north is at the top. Tap the orientation control to turn the chart.
+- Replay runs through the selected window in about 15 seconds for typical low orbits. Use the timeline to scrub or jump to Start, Peak or End. Replay pauses at the end. The preview gives a direction, elevation and the reason the viewing window ends. Back to forecasts restores your filters, day and list position. Choose Go live to return to the device clock.
+- In Radar, set a location and look at the sky as if facing up. The center is directly overhead and the outer ring is the horizon. North is up and east is left. The amber ring marks the minimum elevation. Select a contact to see its details or follow it in Sky. The scope uses the current satellite group and simulation time. The upcoming pass list uses the planner’s smaller selection of targets and the real clock.
+
+## Earth effects
+
+Use a WebGL 2 browser. In Globe or Ride, open Layer settings and choose Earth as the surface. Auto uses smaller textures and fewer cloud samples on phones and other compact screens. It also respects browser data saving when available. Light uses a flat cloud layer and skips detailed tiles. High allows larger textures and nine cloud samples on any supported screen. Graphics preferences are stored on the device.
+
+- Toggle Atmosphere for blue scattering at the limb, warm twilight and a small apparent solar displacement near the horizon. Dynamic exposure dims stars and the Milky Way near a visible Sun, then restores them gradually.
+- Toggle Terrain detail for elevation shading and progressive close-ups. For a quick comparison, choose Ride, then Down, and switch clouds off. A 21,600 × 10,800 mosaic is split into 288 local WebP images. The hosted site starts with a global map and requests nearby images only in close views, two at a time. The renderer holds up to four detailed tiles on compact screens in Auto or nine in High or desktop Auto. Downloads pause above 60×. The single-file preview embeds every image for offline use.
+- Volumetric clouds sample a drifting layer roughly 2–15 km above the surface. Cloud height, small-scale detail, lighting and shadows are simulated. The simulated source works locally and is the default.
+- Choose NASA daily to request the previous UTC day's global Aqua MODIS cloud fraction from NASA GIBS. The app combines valid day and night observations and estimates missing areas. The date is displayed with the result. The cloud layer follows the real observation day even when you scrub the orbital timeline. It cannot predict visibility for an upcoming pass. The app requests no observer coordinates for this layer. A saved 18 December 2026 composite is available offline or if a download fails. If that file is unavailable, the app falls back to simulated clouds.
+- Choose View polar lights for a horizon view of a simulated magnetic oval on the night side. Select Back to Earth to leave. The optional Night lightning setting adds localized flashes in dark clouds during normal playback with Day and night enabled. Faster playback suspends flashes. Reduced motion freezes atmospheric animation, disables lightning and uses immediate camera and exposure changes.
+
+## Finder
+
+In Sky, set an observation point, select a satellite and choose Finder. The simulated view works with drag or arrow keys. Home centers the target. Opening Find from Tonight keeps that pass selected. Before the window opens, the arrow points to its predicted start bearing and elevation. During the pass it follows the moving object. Other markers identify above-horizon favorites and featured satellites.
+
+Camera and Compass each require an explicit action. Camera switches to the live device clock, requests video only and draws the sky locally over the feed. Closing Finder or hiding the page stops the tracks and orientation listeners. For a phone, use a top-level HTTPS page. Availability depends on browser permissions and device sensors. Manual pointing stays available when access is denied.
+
+When only relative orientation is available, face north and use Align N. Check the view against known stars, adjust the heading offset and field of view under Alignment settings, and keep the phone away from magnetic interference. Bearings, roll and lens alignment are approximate. The application does not correct for magnetic declination or lens distortion. The Finder overlay is a guide. The illustrated Moon and Sun discs are enlarged for readability.

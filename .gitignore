@@ -1,11 +1,16 @@
-## Dependency directories
-node_modules
-
-## Build output
+node_modules/
+.nuxt/
+.output/
+.cache/
+.data/
 dist
-
-## TypeScript cache
+.env
+coverage/
+*.log
+.nitro/
+.eslintcache
+/playwright-report/
+/test-results/
 *.tsbuildinfo
-
-## OS specific files
 .DS_Store
+.husky/_/

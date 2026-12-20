@@ -1,0 +1,184 @@
+.finder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  align-items: start;
+  gap: var(--space-12);
+  padding-block: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at bottom, #183452, #071425 54%, #010713);
+}
+.finder video {
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+}
+.finder-top,
+.finder-bottom,
+.finder-settings {
+  position: relative;
+  width: min(438px, calc(100% - 24px));
+}
+.finder-top,
+.finder-actions,
+.finder-subject {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.finder-top [aria-expanded="true"] {
+  background-color: var(--focus);
+}
+.aim-label {
+  border-radius: 12px;
+  text-align: center;
+  padding: 7px 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.aim-label small,
+.video-note {
+  display: block;
+  font-size: var(--text-caption);
+}
+.finder-settings,
+.finder-bottom {
+  padding: 15px;
+  border-radius: 18px;
+  background: #071522ed;
+}
+.finder-bottom {
+  grid-row: 3;
+}
+.finder-subject {
+  font-size: 16px;
+  font-weight: 600;
+}
+.finder-subject > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.finder-subject small {
+  flex: none;
+  font-size: var(--text-caption);
+  color: var(--accent);
+}
+.finder-status {
+  font-size: var(--text-label);
+  margin: 5px 0 10px;
+  color: #d6e7fa;
+}
+.finder-message {
+  font-size: var(--text-small);
+  margin-bottom: 10px;
+  color: #ffda94;
+}
+.finder-actions button {
+  background: #92cde91a;
+  padding: 0 8px;
+  font-size: var(--text-label);
+}
+.finder-actions button[aria-pressed] {
+  flex: 1;
+}
+.finder-actions button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #032720;
+}
+.finder-settings {
+  grid-row: 2;
+  width: min(330px, calc(100% - 24px));
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.finder-settings > small {
+  margin-top: var(--space-12);
+}
+.finder-settings input[type="range"] {
+  width: 100%;
+  margin: 12px 0;
+}
+.finder-settings label {
+  display: flex;
+  flex-wrap: wrap;
+}
+.video-note {
+  text-align: center;
+  margin-top: var(--space-8);
+}
+@media (max-height: 520px) {
+  .finder-bottom {
+    padding: 8px 14px;
+  }
+  .finder-status {
+    margin: 1px 0 4px;
+  }
+  .video-note {
+    display: none;
+  }
+  .finder {
+    gap: 6px;
+    padding-block: max(4px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-bottom));
+  }
+  .finder-settings ~ .finder-bottom {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  [data-mode="Sky"] .ride-controls button {
+    padding: 0 8px;
+    gap: var(--space-4);
+    font-size: var(--text-small);
+  }
+}
+.lunar-info {
+  position: absolute;
+  top: 36px;
+  left: 50%;
+  transform: translateX(-50%);
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 18px;
+  border-radius: 14px;
+  white-space: nowrap;
+}
+.lunar-info strong {
+  color: var(--accent);
+}
+.clean .lunar-info,
+.clean .marker {
+  display: none;
+}
+.lunar-tag {
+  color: #ffe2ae;
+}
+@media (--narrow) {
+  .lunar-info {
+    top: 10px;
+  }
+}
+
+.train-status {
+  display: block;
+  margin-top: var(--space-12);
+  color: var(--muted);
+}
+@media (max-width: 350px) {
+  .finder-actions button {
+    font-size: var(--text-small);
+    padding: 0 5px;
+  }
+  .finder-actions button svg {
+    display: none;
+  }
+  .finder-actions .icon svg {
+    display: inline;
+  }
+}

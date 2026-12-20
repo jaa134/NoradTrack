@@ -1,0 +1,28 @@
+@custom-media --wide (min-width: 831px);
+@custom-media --narrow (max-width: 830px);
+@custom-media --short (max-height: 570px);
+@custom-media --tall (min-height: 571px);
+@custom-media --small-phone (max-width: 365px);
+@custom-media --tablet (max-width: 1050px);
+
+:root {
+  color-scheme: dark;
+  --bg: #030914;
+  --surface: #0a1725ed;
+  --edge: #b3dcff25;
+  --muted: #a7bdcf;
+  --accent: #79f6d9;
+  --fg: #f2f8fe;
+  --pad: clamp(16px, 2.1vw, 38px);
+  --bottom: max(20px, env(safe-area-inset-bottom));
+  --dock: 74px;
+  --pink: #ffb4d6;
+  --border: 1px solid var(--edge);
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --text-caption: 11px;
+  --text-small: 12px;
+  --text-label: 13px;
+}

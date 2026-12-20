@@ -1,0 +1,223 @@
+:root {
+  font:
+    14px/1.4 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#__nuxt,
+main {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+main {
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 50% 46%, #122941 0, #060e1c 53%, #02050b 95%);
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+}
+button,
+a,
+select {
+  touch-action: manipulation;
+  cursor: pointer;
+}
+button,
+a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  border: 0;
+  background: none;
+  text-decoration: none;
+  font-weight: 520;
+  border-radius: 11px;
+  min-height: 40px;
+  padding: 0 13px;
+  color: inherit;
+  transition:
+    color 0.16s,
+    background-color 0.16s;
+}
+button:hover,
+a:hover {
+  background-color: #a2ddff17;
+  color: white;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+button svg,
+svg {
+  flex: none;
+}
+button[aria-expanded="true"] {
+  color: var(--accent);
+}
+button[aria-pressed="true"],
+button.active {
+  color: var(--accent);
+  background-color: #83ffe114;
+}
+h1,
+h2,
+h3,
+p,
+dl {
+  margin: 0;
+}
+h1 {
+  font-size: 21px;
+  line-height: 1.28;
+  letter-spacing: -0.4px;
+}
+h2 {
+  font-size: 17px;
+  letter-spacing: -0.28px;
+  font-weight: 600;
+}
+h3 {
+  font-size: var(--text-caption);
+  font-weight: 580;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  margin: 20px 0 8px;
+  color: var(--muted);
+}
+p,
+small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+small {
+  font-size: var(--text-small);
+  display: block;
+  line-height: 1.5;
+}
+p {
+  line-height: 1.56;
+  margin-bottom: var(--space-12);
+}
+strong {
+  font-weight: 580;
+}
+[hidden] {
+  display: none !important;
+}
+.glass {
+  background: var(--surface);
+  border: var(--border);
+  border-radius: 16px;
+  box-shadow:
+    0 8px 30px #0003,
+    inset 0 1px #ffffff04;
+  backdrop-filter: blur(16px);
+}
+.visual {
+  position: absolute;
+  inset: 62px 0 calc(var(--dock) + var(--bottom));
+  z-index: -1;
+}
+[data-mode="Ride"] .visual,
+.clean .visual {
+  inset: 0;
+}
+[data-mode="Map"] .visual {
+  inset: 76px 0 calc(var(--dock) + var(--bottom) + 10px);
+}
+.surface {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  outline: none;
+}
+canvas.surface {
+  cursor: grab;
+}
+canvas.surface:active {
+  cursor: grabbing;
+}
+.overlay {
+  pointer-events: none;
+}
+.picking {
+  cursor: crosshair;
+}
+.marker {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  transform: translate(-6px, -50%);
+  white-space: nowrap;
+  pointer-events: none;
+  --mark: var(--accent);
+}
+.marker span {
+  font: 600 12px system-ui;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: min(158px, 40vw);
+  border: 1px solid color-mix(in srgb, var(--mark) 42%, transparent);
+  color: var(--mark);
+  border-radius: 7px;
+  background: #051523ea;
+  padding: 4px 8px;
+}
+.marker.flip {
+  flex-direction: row-reverse;
+  transform: translate(calc(-100% + 6px), -50%);
+}
+.marker i,
+.object-name i,
+.status-dot {
+  height: 7px;
+  width: 7px;
+  background: var(--mark, var(--accent));
+  border-radius: 100%;
+  box-shadow: 0 0 10px #75f2db66;
+  flex: none;
+}
+.marker i {
+  height: 12px;
+  width: 12px;
+  border: 2px solid #03111d;
+  box-shadow:
+    0 0 0 1px var(--mark),
+    0 0 15px var(--mark);
+}
+.observer {
+  --mark: #ffcb7e;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}

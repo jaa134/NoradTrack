@@ -1,0 +1,97 @@
+import { computed, ref, watch } from "vue";
+const storage = "noradtrack.preferences.v1";
+export function preferenceState() {
+  const saved = ref<number[]>([]),
+    style = ref<"Earth" | "Atlas">("Earth"),
+    showPath = ref(true),
+    showSun = ref(true),
+    showClouds = ref(true),
+    showStars = ref(true),
+    showLines = ref(true),
+    power = ref(false),
+    haptics = ref(false);
+  const earthFX = ref({
+    atmosphere: true,
+    volume: true,
+    exposure: true,
+    terrain: true,
+    aurora: true,
+    lightning: false,
+    quality: "Auto" as "Auto" | "Light" | "High",
+  });
+  const dataSaver =
+    typeof navigator !== "undefined" &&
+    !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  const lightGraphics = computed(
+    () => power.value || earthFX.value.quality === "Light" || (earthFX.value.quality === "Auto" && dataSaver),
+  );
+
+  function restore() {
+    try {
+      const prefs = JSON.parse(localStorage.getItem(storage) || "{}");
+      if (Array.isArray(prefs.saved)) {
+        const ids = prefs.saved.filter(
+          (id: unknown): id is number => typeof id === "number" && Number.isSafeInteger(id) && id > 0,
+        );
+        saved.value = [...new Set<number>(ids)];
+      }
+      power.value = prefs.power === true;
+      haptics.value = prefs.haptics === true;
+      if (prefs.style === "Atlas") style.value = "Atlas";
+      showPath.value = prefs.path !== false;
+      showSun.value = prefs.sun !== false;
+      showClouds.value = prefs.clouds !== false;
+      showLines.value = prefs.lines !== false;
+      showStars.value = prefs.stars !== false;
+      const fx = prefs.earthFX;
+      if (fx) {
+        for (const key of ["atmosphere", "volume", "exposure", "terrain", "aurora", "lightning"] as const) {
+          if (typeof fx[key] === "boolean") earthFX.value[key] = fx[key];
+        }
+        if (["Auto", "Light", "High"].includes(fx.quality)) earthFX.value.quality = fx.quality;
+      }
+    } catch {
+      // Keep the defaults when storage is blocked or the saved settings are invalid.
+    }
+  }
+  watch(
+    [power, haptics, saved, style, showPath, showSun, showClouds, showStars, showLines, earthFX],
+    () => {
+      try {
+        localStorage.setItem(
+          storage,
+          JSON.stringify({
+            power: power.value,
+            haptics: haptics.value,
+            saved: saved.value,
+            style: style.value,
+            path: showPath.value,
+            sun: showSun.value,
+            clouds: showClouds.value,
+            lines: showLines.value,
+            stars: showStars.value,
+            earthFX: earthFX.value,
+          }),
+        );
+      } catch {
+        // Preferences still apply for this session if the browser cannot save them.
+      }
+    },
+    { deep: true },
+  );
+
+  return {
+    restore,
+    power,
+    haptics,
+    earthFX,
+    lightGraphics,
+    showStars,
+    showLines,
+    showSun,
+    showClouds,
+    showPath,
+    style,
+    saved,
+  };
+}
