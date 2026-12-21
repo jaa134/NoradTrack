@@ -48,7 +48,6 @@ export type Pass = {
 export type Frame = {
   contacts?: Contact[];
   velocity?: Float32Array;
-  partial?: boolean;
   slots?: number[];
   time: number;
   id: number;
@@ -57,7 +56,7 @@ export type Frame = {
   count: number;
 };
 export type Group = "all" | "saved" | "starlink" | "gps" | "stations" | "none";
-export const stations = [25544, 48274];
+const stations = [25544, 48274];
 export const featured = [25544, 48274, 20580, 49260, 60133];
 export function includes(info: ObjectInfo, group: Group, saved: number[]) {
   switch (group) {
@@ -148,7 +147,7 @@ export function parseCatalog(csv: string) {
   return records;
 }
 // Scene axes are ECEF X, Z, -Y. All distances in the scene use Earth radii.
-export function toScene(x: number, y: number, z: number): XYZ {
+function toScene(x: number, y: number, z: number): XYZ {
   return [x / R, z / R, -y / R];
 }
 export function observerPosition(place: Place): XYZ {
@@ -246,7 +245,7 @@ export function compactFrame(
   slots: number[],
 ): Frame {
   const subset = slots.map((i) => records[i]!);
-  return { ...frame(subset, time, id, place), slots, partial: true };
+  return { ...frame(subset, time, id, place), slots };
 }
 export function frame(
   records: RecordEntry[],
@@ -292,5 +291,5 @@ export function frame(
     }
     count++;
   }
-  return { time, id, detail, points, count, velocity, partial: !!indices };
+  return { time, id, detail, points, count, velocity };
 }

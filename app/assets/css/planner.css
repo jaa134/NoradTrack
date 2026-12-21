@@ -31,8 +31,12 @@
 .tonight-tabs button {
   flex: 1;
   min-height: 35px;
-  font-size: var(--text-label);
+  font-size: var(--text-small);
+  white-space: nowrap;
   padding: 0;
+}
+.tonight-tabs button:nth-child(2) {
+  flex: 1.35;
 }
 .tonight-tabs button[aria-pressed="true"] {
   color: var(--accent);

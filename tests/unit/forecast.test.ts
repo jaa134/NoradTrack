@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import { effectScope, nextTick, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseCatalog, type Place } from "../../app/lib/orbit";
-import { findPasses } from "../../app/lib/passes";
 import { countdown, recentLaunches } from "../../app/lib/planner";
 import type { Mode, Panel } from "../../app/stores/tracker";
 import { forecasts, type TargetProvider } from "../../app/tracking/forecast";
 import { WorkerStub } from "../fixtures/worker";
+import { findPasses } from "../fixtures/passes";
 
 const station = parseCatalog(readFileSync(new URL("../fixtures/denver.csv", import.meta.url), "utf8"))[0]!;
 const id = station.info.id;

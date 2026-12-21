@@ -15,7 +15,7 @@ export const stars = (catalog.stars as [number, number, number, number, string][
   name,
   color: bv > 1 ? "#ffdbb4" : bv < 0.1 ? "#b8d9ff" : "#edf3ff",
 }));
-export const constellations = (catalog.lines as [string, [number, number][][]][]).map(([name, lines]) => ({
+const constellations = (catalog.lines as [string, [number, number][][]][]).map(([name, lines]) => ({
   name,
   lines: lines.map((line) => line.map(([ra, dec]) => equatorial(ra, dec))),
 }));
@@ -36,7 +36,7 @@ export function moonJ2000(t: number) {
   const p = GeoMoon(new Date(t));
   return new Vector3(p.x, p.z, -p.y).multiplyScalar(KM_PER_AU / R);
 }
-let lastMoon: { minute: number; pos: Vector3; phase: number; lit: number; name: string } | undefined;
+let lastMoon: { minute: number; pos: Vector3; lit: number; name: string } | undefined;
 export function moonAt(t: number) {
   const minute = Math.floor(t / 60000);
   if (lastMoon?.minute === minute) return lastMoon;
@@ -51,7 +51,7 @@ export function moonAt(t: number) {
     "Last quarter",
     "Waning crescent",
   ][Math.round(phase / 45) % 8]!;
-  return (lastMoon = { minute, pos: moonJ2000(t), phase, lit: (1 - Math.cos(phase * rad)) / 2, name });
+  return (lastMoon = { minute, pos: moonJ2000(t), lit: (1 - Math.cos(phase * rad)) / 2, name });
 }
 export function localAxes(place: Place) {
   const up = new Vector3(...normal(place));

@@ -33,6 +33,7 @@ main[data-mode="Sky"]:not(.clean) .visual {
   white-space: nowrap;
 }
 .ride-controls button {
+  color: #bdd0df;
   padding: 0 13px;
 }
 .ride-controls .icon {
@@ -109,9 +110,6 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
   }
 }
 @media (--narrow) and (--tall) {
-  .ride-controls {
-    top: calc(max(10px, env(safe-area-inset-top)) + 164px);
-  }
   .ride-controls button {
     min-height: 40px;
     padding: 0 12px;

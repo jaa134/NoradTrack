@@ -4,7 +4,9 @@ import { orbitPose } from "../../app/rendering/camera";
 import { R } from "../../app/lib/orbit";
 import { readFileSync } from "node:fs";
 import { compass, frame, normal, parseCatalog, sample, sunlit, trail, type XYZ } from "../../app/lib/orbit";
-import { findPasses, opticallyPossible, hour } from "../../app/lib/passes";
+import { opticallyPossible, hour } from "../../app/lib/passes";
+import { findPasses } from "../fixtures/passes";
+
 const csv = readFileSync(new URL("../../public/data/active.csv", import.meta.url), "utf8");
 const records = parseCatalog(csv);
 const station = records.find((r) => r.info.id === 25544)!;

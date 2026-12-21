@@ -18,8 +18,7 @@
   height: 100%;
 }
 .finder-top,
-.finder-bottom,
-.finder-settings {
+.finder-bottom {
   position: relative;
   width: min(438px, calc(100% - 24px));
 }
@@ -48,12 +47,12 @@
 }
 .finder-settings,
 .finder-bottom {
-  padding: 15px;
   border-radius: 18px;
   background: #071522ed;
 }
 .finder-bottom {
   grid-row: 3;
+  padding: 15px;
 }
 .finder-subject {
   font-size: 16px;
@@ -67,9 +66,18 @@
 .finder-subject small {
   flex: none;
   font-size: var(--text-caption);
-  color: var(--accent);
+  white-space: nowrap;
+  padding: 3px 8px;
+  border-radius: 20px;
+  color: #c1d7f3;
+  background: #bbd9ff14;
 }
 .finder-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px 12px;
+  flex-wrap: wrap;
   font-size: var(--text-label);
   margin: 5px 0 10px;
   color: #d6e7fa;
@@ -92,6 +100,7 @@
   color: #032720;
 }
 .finder-settings {
+  position: relative;
   grid-row: 2;
   width: min(360px, calc(100% - 24px));
   max-height: 100%;
@@ -256,20 +265,6 @@
   .finder-actions .icon svg {
     display: inline;
   }
-}
-.finder-subject small {
-  white-space: nowrap;
-  padding: 3px 8px;
-  border-radius: 20px;
-  color: #c1d7f3;
-  background: #bbd9ff14;
-}
-.finder-status {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 3px 12px;
-  flex-wrap: wrap;
 }
 .finder-status strong {
   font-variant-numeric: tabular-nums;

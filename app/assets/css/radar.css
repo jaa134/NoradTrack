@@ -23,10 +23,6 @@
   touch-action: manipulation;
   min-height: 0;
 }
-.radar-filter {
-  position: static;
-  transform: none;
-}
 .radar-filter span {
   font-variant-numeric: tabular-nums;
   font-size: var(--text-caption);

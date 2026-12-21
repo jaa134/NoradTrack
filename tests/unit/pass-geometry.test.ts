@@ -3,13 +3,15 @@ import { describe, it, expect, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { Vector3 } from "three";
 import { compass, frame, illumination, normal, parseCatalog, rad, sample } from "../../app/lib/orbit";
-import { assess, nextRise, viewingTarget } from "../../app/lib/planner";
-import { hour, findPasses, opticallyPossible } from "../../app/lib/passes";
+import { assess, viewingTarget } from "../../app/lib/planner";
+import { hour, opticallyPossible } from "../../app/lib/passes";
 import { overhead } from "../../app/lib/radar";
 import { horizonLine, trailTint } from "../../app/rendering/mapLayers";
 import { positionStream } from "../../app/lib/positions";
 import { orbitalAxes } from "../../app/rendering/orbitLayers";
 import { useTracker } from "../../app/stores/tracker";
+import { findPasses, nextRise } from "../fixtures/passes";
+
 const records = parseCatalog(readFileSync(new URL("../fixtures/denver.csv", import.meta.url), "utf8"));
 const station = records[0]!;
 const id = station.info.id,

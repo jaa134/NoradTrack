@@ -44,7 +44,6 @@ export function positionStream() {
       velocity,
       count: a.count,
       detail: entry ? sample(entry.sat, time, place) : null,
-      partial: !!indices,
     } as Frame;
   };
 }

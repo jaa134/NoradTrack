@@ -1,12 +1,7 @@
 :root {
-  --card: #081626ed;
   --nav-edge: 1px solid #a9ddff25;
   --radius: 18px;
   --focus: #123c46;
-  --good: #7dffe0;
-}
-main {
-  background: radial-gradient(ellipse at 49% 46%, #12334b 0, #071729 43%, #030a14 76%, #020611 100%);
 }
 nav.glass {
   background: #081627ec;
@@ -93,23 +88,18 @@ nav button {
 .forecast-entry {
   padding: 6px 0 10px;
 }
-.tonight-tabs button {
-  white-space: nowrap;
-  font-size: var(--text-small);
-}
-.tonight-tabs button:nth-child(2) {
-  flex: 1.35;
-}
 .daylight .ol-layer canvas {
   filter: invert(0.94) hue-rotate(155deg) saturate(0.78);
 }
-.map-options,
-.radar-filter {
+.map-options {
   position: absolute;
-  display: flex;
   left: 50%;
   transform: translateX(-50%);
   top: 8px;
+}
+.map-options,
+.radar-filter {
+  display: flex;
   padding: var(--space-4);
   gap: 3px;
 }
@@ -470,9 +460,6 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
   main[data-mode="Map"] .visual {
     inset: calc(max(10px, env(safe-area-inset-top)) + 98px) 0 calc(var(--bottom) + var(--dock) + 68px);
   }
-  .ride-controls {
-    top: calc(max(10px, env(safe-area-inset-top)) + 100px);
-  }
   .summary {
     max-width: calc(100% - 78px);
   }
@@ -581,7 +568,6 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
     padding: 0 6px;
   }
   .quick small.quick-meta,
-  .chip .status-dot,
   .actions .side-only {
     display: none;
   }
@@ -593,9 +579,6 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
   }
   .actions .chip span {
     white-space: nowrap;
-  }
-  .chip kbd {
-    display: none;
   }
   .actions .chip b {
     display: none;
@@ -667,9 +650,6 @@ main.expanded:not(.clean) .ride-meta {
   background: var(--pink);
 }
 @media (--narrow) and (--tall) {
-  main[data-mode="Map"]:not(.clean) .visual {
-    top: calc(max(10px, env(safe-area-inset-top)) + 105px);
-  }
   .actions .chip {
     font-size: var(--text-small);
   }

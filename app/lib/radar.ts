@@ -6,7 +6,6 @@ export type Contact = {
   el: number;
   visible: boolean;
   lit: boolean;
-  distance: number;
   low: boolean;
 };
 export function overhead(points: Float32Array, indices: number[], place: Place, time: number, minimum: number) {
@@ -37,7 +36,6 @@ export function overhead(points: Float32Array, indices: number[], place: Place, 
       el,
       low,
       lit,
-      distance: look.rangeSat,
       visible: dark && low && lit && el >= minimum,
     });
   }

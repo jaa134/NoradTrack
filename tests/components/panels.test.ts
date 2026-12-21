@@ -6,11 +6,11 @@ import { nextTick } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTracker } from "../../app/stores/tracker";
 import { parseCatalog } from "../../app/lib/orbit";
-import { findPasses } from "../../app/lib/passes";
 import LayerGroup from "../../app/components/LayerGroup.vue";
 import ObserverPanel from "../../app/components/ObserverPanel.vue";
 import TonightPanel from "../../app/components/TonightPanel.vue";
 import PanelStatus from "../../app/components/PanelStatus.vue";
+import { findPasses } from "../fixtures/passes";
 
 enableAutoUnmount(afterEach);
 beforeEach(() => setActivePinia(createPinia()));

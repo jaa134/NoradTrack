@@ -25,7 +25,7 @@ export type FrameRequest = {
 export type PropagationRequest =
   FrameRequest | { type: "load"; csv: string } | { type: "targets"; token: number; ids: number[]; trains: boolean };
 
-export type WorkerFailure = { type: "error"; message: string };
+type WorkerFailure = { type: "error"; message: string };
 export type FrameReply = { type: "frame"; result: Frame; generation: number; arc?: Sample[]; sky?: Sample[] };
 export type PropagationReply =
   | FrameReply

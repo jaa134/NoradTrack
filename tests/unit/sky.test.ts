@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { Body, Equator, Horizon, Observer } from "astronomy-engine";
 import { parseCatalog, R, sample, type Pass } from "../../app/lib/orbit";
-import { findPasses, hour } from "../../app/lib/passes";
-import { assess, calendarFile, nextRise, nightWindow, trains, solarHeight } from "../../app/lib/planner";
+import { hour } from "../../app/lib/passes";
+import { assess, calendarFile, nightWindow, trains, solarHeight } from "../../app/lib/planner";
 import { angles, direction, skyFor, stars } from "../../app/lib/sky";
 import { deviceAxes, manualAxes, turnAxes, viewProjection } from "../../app/lib/pointing";
 import { Vector3 } from "three";
 import { horizonRadius, sunVisibility } from "../../app/rendering/space";
 import { makeSpacecraft, modelFor } from "../../app/rendering/spacecraft";
+import { findPasses, nextRise } from "../fixtures/passes";
+
 const place = { lat: 39.75, lon: -105 };
 const when = Date.parse("2026-12-20T02:00:00Z");
 const station = parseCatalog(readFileSync(new URL("../../public/data/active.csv", import.meta.url), "utf8")).find(

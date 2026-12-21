@@ -1,6 +1,6 @@
 import { dot, normal, rad, sample, sunAt, type Pass, type Place, type RecordEntry, type Sample } from "./orbit";
 export const hour = 3600000;
-export const defaultElevation = 10;
+const defaultElevation = 10;
 export function opticallyPossible(s: Sample, place: Place, threshold = defaultElevation) {
   return s.height < 2000 && s.el >= threshold && s.lit && dot(normal(place), sunAt(s.time)) <= Math.sin(-6 * rad);
 }
@@ -117,12 +117,4 @@ export function* passSearch(
     prev = cur;
   }
   return results;
-}
-
-export function findPasses(...args: Parameters<typeof passSearch>): Pass[] {
-  const search = passSearch(...args);
-  for (;;) {
-    const step = search.next();
-    if (step.done) return step.value;
-  }
 }

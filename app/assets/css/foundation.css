@@ -22,14 +22,17 @@ main {
 main {
   position: relative;
   isolation: isolate;
-  background: radial-gradient(ellipse at 50% 46%, #122941 0, #060e1c 53%, #02050b 95%);
+  background: radial-gradient(ellipse at 49% 46%, #12334b 0, #071729 43%, #030a14 76%, #020611 100%);
 }
 button,
 select,
 input {
   font: inherit;
-  color: inherit;
   min-width: 0;
+}
+select,
+input {
+  color: inherit;
 }
 button,
 a,
@@ -81,7 +84,6 @@ button.active {
 }
 h1,
 h2,
-h3,
 p,
 dl {
   margin: 0;
@@ -194,12 +196,15 @@ canvas.surface:active {
 .marker i,
 .object-name i,
 .status-dot {
-  height: 7px;
-  width: 7px;
   background: var(--mark, var(--accent));
   border-radius: 100%;
-  box-shadow: 0 0 10px #75f2db66;
   flex: none;
+}
+.object-name i,
+.status-dot {
+  height: 7px;
+  width: 7px;
+  box-shadow: 0 0 10px #75f2db66;
 }
 .marker i {
   height: 12px;

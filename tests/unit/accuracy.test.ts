@@ -4,12 +4,14 @@ import { createPinia, setActivePinia } from "pinia";
 import { twoline2satrec } from "satellite.js";
 import { useTracker } from "../../app/stores/tracker";
 import { sunFraction, compactFrame, parseCatalog, sample, type ObjectInfo } from "../../app/lib/orbit";
-import { passSearch, findPasses, hour } from "../../app/lib/passes";
+import { passSearch, hour } from "../../app/lib/passes";
 import { overhead } from "../../app/lib/radar";
 import { catalogStamp, staleOrbit, distantPreview } from "../../app/lib/catalogPolicy";
 import { placeCluster } from "../../app/rendering/mapLayers";
 import { frameBudget } from "../../app/rendering/frameBudget";
 import { deviceAxes, smoothAxes } from "../../app/lib/pointing";
+import { findPasses } from "../fixtures/passes";
+
 const row = parseCatalog(readFileSync(new URL("../fixtures/denver.csv", import.meta.url), "utf8"))[0]!;
 const denver = { lat: 39.75, lon: -105 };
 const now = Date.parse("2026-12-19T20:05:00Z");

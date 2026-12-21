@@ -4,7 +4,6 @@ import {
   observerPosition,
   sunFraction,
   rad,
-  sample,
   sunAt,
   type Place,
   type RecordEntry,
@@ -14,7 +13,6 @@ import {
 import { hour } from "./passes";
 
 export type Sighting = Pass & { train?: number[] };
-export type Rise = { time: number; az: number };
 export function solarHeight(place: Place, time: number) {
   return Math.asin(Math.max(-1, Math.min(1, dot(normal(place), sunAt(time))))) / rad;
 }
@@ -37,34 +35,6 @@ export function nightWindow(place: Place, now: number) {
     else return { start, end: b };
   }
   return start === null ? null : { start, end: now + 24 * hour };
-}
-export function nextRise(entry: RecordEntry, place: Place, now: number): Rise | null {
-  let below = false;
-  for (let t = now; t <= now + 24 * hour; t += 30000) {
-    const pt = sample(entry.sat, t, place);
-    if (!pt) {
-      below = false;
-      continue;
-    }
-    if (pt.el < 0) {
-      below = true;
-      continue;
-    }
-    if (!below) continue;
-    let a = t - 30000,
-      b = t,
-      az = pt.az;
-    while (b - a > 500) {
-      const mid = Math.round((a + b) / 2);
-      const p = sample(entry.sat, mid, place);
-      if (p && p.el >= 0) {
-        b = mid;
-        az = p.az;
-      } else a = mid;
-    }
-    return { time: b, az };
-  }
-  return null;
 }
 export function assess(p: Sighting, place: Place) {
   const { peak } = p;
@@ -92,7 +62,7 @@ export function assess(p: Sighting, place: Place) {
     2.5 * Math.log10(Math.max(0.00001, Math.PI * phase * (1000 / Math.max(1, peak.range)) ** 2)) +
     0.18 * (1 / Math.max(0.08, Math.sin(peak.el * rad)) - 1);
   const light = magnitude < 1 ? "Bright" : magnitude < 4 ? "Moderate" : "Faint";
-  return { light, score, duration, magnitude };
+  return { light, score, magnitude };
 }
 const gap = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
 export function trains(passes: Pass[]) {
