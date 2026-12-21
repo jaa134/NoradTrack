@@ -9,6 +9,23 @@ npm run dev
 
 Open the URL Nuxt prints. The bundled orbital catalog and textures are local. The optional NASA daily cloud layer uses the network. To try camera or location features on a physical phone, use a secure HTTPS origin and grant access on the device.
 
+## Project structure
+
+The [architecture notes](architecture.md) explain how the views share state, how the workers exchange data and how the app replaces the catalog.
+
+| Directory                                                    | Contents                                                                          |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| [app/components](../app/components)                          | Views, controls and panels                                                        |
+| [app/composables](../app/composables)                        | Keyboard controls, camera and canvas lifecycles, and forecast display             |
+| [app/stores](../app/stores), [app/tracking](../app/tracking) | Shared state, catalog updates, forecasts, playback, preferences and device access |
+| [app/lib](../app/lib)                                        | Orbital calculations, sky geometry, visibility and pass planning                  |
+| [app/rendering](../app/rendering)                            | Cameras, Earth effects, orbit overlays and map rendering                          |
+| [app/workers](../app/workers)                                | Background calculations and [typed messages](../app/types/workers.ts)             |
+| [app/assets](../app/assets)                                  | Styles, bundled reference data and attribution                                    |
+| [public](../public)                                          | Static textures, icons and the initial orbital catalog                            |
+| [tests](../tests)                                            | Unit, Vue, browser, catalog and deployment tests with shared fixtures             |
+| [hosting](../hosting)                                        | Static build preparation, server settings and optional catalog updates            |
+
 ## Icons and link previews
 
 The [browser icon](../public/favicon.svg) uses a bold orbit for small tabs. Export it at 16 and 32 px for the PNGs in `public/icons/` and at 16, 32 and 48 px for `public/favicon.ico`. Keep the transparent [header mark](../public/orbit.svg) separate.

@@ -1,56 +1,69 @@
 # NoradTrack
 
-Track satellites on a 3D globe or interactive map, ride along an orbit, and plan sightings from the ground. Search by satellite name or NORAD ID, then open **Tonight** to find a pass and see when and where to look.
+[![CI](https://github.com/jaa134/NoradTrack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jaa134/NoradTrack/actions/workflows/ci.yml) [![Nuxt 4](docs/images/badges/nuxt.svg)](nuxt.config.ts) [![Vue 3](docs/images/badges/vue.svg)](app/app.vue) [![TypeScript](docs/images/badges/typescript.svg)](tsconfig.json) [![Three.js](docs/images/badges/three.svg)](app/rendering/globe.ts) [![Playwright](docs/images/badges/playwright.svg)](playwright.config.ts)
 
-[Live site](https://noradtrack.jacob-alspaw.com/) · [Explorer guide](docs/explorer.md) · [Development and tests](docs/development.md) · [Calculations and data sources](docs/calculations.md) · [Hosting](hosting/README.md)
+**Track satellites in real time and find out when to look up.** Follow the International Space Station around Earth, ride along with Hubble, or preview a satellite’s path across your night sky.
 
-![NoradTrack showing the globe and map on desktop, with a pass preview and layer controls on mobile](docs/images/explorer.webp)
+[Open NoradTrack](https://noradtrack.jacob-alspaw.com/) · [Plan a sighting](#plan-a-sighting) · [Run locally](#run-locally) · [Development](docs/development.md) · [Deploy](#deploy)
 
-## Quick start
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/images/explorer-small.webp">
+  <img src="docs/images/explorer.webp" alt="NoradTrack follows the ISS over Europe on the globe. The phone preview shows Tiangong passing 60° above the northern horizon.">
+</picture>
 
-Use Node 22.22.0 from `.nvmrc`. If you use nvm, run `nvm use` first. Run all commands from the repository root.
+## Follow a satellite
+
+Search by name or NORAD ID (`25544` for the ISS). Switch views without losing your selection or your place on the timeline. Sky and Radar ask where you’re watching from.
+
+| View  | Try it                                                                                                                                                     |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Globe | [Follow the ISS](https://noradtrack.jacob-alspaw.com/?sat=25544&view=Globe) and drag the timeline to see where it crosses from day into night.             |
+| Map   | [Trace Tiangong’s ground track](https://noradtrack.jacob-alspaw.com/?sat=48274&view=Map) to see which countries it passes over.                            |
+| Ride  | [Ride along with Hubble](https://noradtrack.jacob-alspaw.com/?sat=20580&view=Ride). Switch from **Ahead** to **Down** for a simulated view of Earth below. |
+| Sky   | [Look for Tiangong](https://noradtrack.jacob-alspaw.com/?sat=48274&view=Sky) against the constellations or check for its next visible pass.                |
+| Radar | [See what’s overhead](https://noradtrack.jacob-alspaw.com/?sat=25544&view=Radar). The center is directly above you and the outer ring is the horizon.      |
+
+## Plan a sighting
+
+1. **Choose where to watch.** Open **Tonight**. Use your device’s location, pick a point on the map or enter coordinates. If nothing looks promising tonight, try **7 days**.
+2. **Learn where to look.** Select **Preview** to pause at the highest point of a pass. If Sky says **Look north · 60° up**, face north and look two-thirds of the way from the horizon to straight overhead.
+3. **Catch the pass.** Use the calendar button to download a reminder and import it into your calendar. When it’s time, choose **Find** in Tonight to follow the satellite in the live [Finder](docs/explorer.md#finder).
+
+Times use your device’s time zone. Your observation point stays in memory for this session. [Shared links](docs/explorer.md#time-and-sharing) leave out your coordinates.
+
+## Run locally
+
+Use **Node.js 22.22.0** and npm. With nvm, run `nvm install` in the cloned repository before `npm ci` to use the [pinned version](.nvmrc).
 
 ```sh
+git clone https://github.com/jaa134/NoradTrack.git
+cd NoradTrack
 npm ci
 npm run dev
 ```
 
-Open the local address printed by Nuxt. Try searching for `25544` to follow the International Space Station. Switch between **Globe**, **Map**, **Ride**, **Sky** and **Radar** without losing your selection. To plan a sighting, choose an observation point. Its coordinates stay in memory for the session and are omitted from shared links.
+Open the address Nuxt prints in your terminal. The bundled catalog is a snapshot from 19 December 2026. For current predictions, use the [live site](https://noradtrack.jacob-alspaw.com/).
+
+## How it works
+
+[Three.js](app/rendering/globe.ts) renders the globe and [OpenLayers](app/components/MapView.vue) draws the map. Pinia keeps the views in sync. Two [web workers](app/workers) use satellite.js and CelesTrak orbital data to calculate positions and predict passes on your device.
+
+Positions and pass times are estimates. Older orbital data and spacecraft maneuvers can shift a prediction. Clouds, buildings and local terrain can block an otherwise visible pass. See [calculations and limits](docs/calculations.md) for how NoradTrack estimates visibility.
 
 ## Development
 
-| Command                 | What it does                                                                |
-| ----------------------- | --------------------------------------------------------------------------- |
-| `npm run check`         | Check formatting, lint, types and test coverage, then build the site.       |
-| `npm test`              | Run the unit and Vue component tests.                                       |
-| `npm run test:coverage` | Measure TypeScript coverage and generate an HTML report.                    |
-| `npm run test:e2e`      | Run browser flows, accessibility, visual regression and performance checks. |
-| `npm run test:catalog`  | Exercise the offline PHP updater with synthetic data.                       |
-| `npm run test:deploy`   | Test production releases against a temporary Git repository.                |
-| `npm run build`         | Generate the static site in `.output/public/`.                              |
-| `npm run preview`       | Serve the latest build locally.                                             |
+```sh
+npm run check
+npx playwright install chromium firefox webkit --only-shell
+npm run test:e2e
+```
 
-Before the first browser test, run `npx playwright install chromium firefox webkit --only-shell`. The [development guide](docs/development.md) covers lint fixes, Git hooks, individual tests and debugging failures.
+`npm run check` runs linting, formatting checks, type checks and test coverage, then builds the static site. Install the Playwright browsers once before running the separate browser suite. The [development guide](docs/development.md#project-structure) maps the code and covers individual tests, debugging and deployment checks.
 
-## Project structure
+## Deploy
 
-Nuxt, Vue and TypeScript power the app. Pinia coordinates the views. Three.js renders the globe and OpenLayers draws the map. Two web workers use satellite.js to compute positions and passes from CelesTrak orbital records. See the [architecture notes](docs/architecture.md) for the reasoning behind these choices.
+When automatic deployment is enabled, [GitHub Actions](.github/workflows/ci.yml) publishes the tested static site to [`production`](https://github.com/jaa134/NoradTrack/tree/production) after a push to `main` passes CI. Hostinger pulls that branch and CI verifies the live site. A scheduled PHP job refreshes the orbital catalog between releases.
 
-| Directory                                              | Contents                                                                          |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| [app/components](app/components)                       | Views, controls and panels                                                        |
-| [app/composables](app/composables)                     | Keyboard controls, camera and canvas lifecycles, and forecast display             |
-| [app/stores](app/stores), [app/tracking](app/tracking) | Shared state, catalog updates, forecasts, playback, preferences and device access |
-| [app/lib](app/lib)                                     | Orbital calculations, sky geometry, visibility and pass planning                  |
-| [app/rendering](app/rendering)                         | Cameras, Earth effects, orbit overlays and map rendering                          |
-| [app/workers](app/workers)                             | Background calculations and [typed messages](app/types/workers.ts)                |
-| [app/assets](app/assets)                               | Styles, bundled reference data and attribution                                    |
-| [public](public)                                       | Static textures, icons and the initial orbital catalog                            |
-| [tests](tests)                                         | Unit, Vue, PHP and browser checks with shared fixtures                            |
-| [hosting](hosting)                                     | Static build preparation, server settings and optional catalog updates            |
+To preview the static site locally, run `npm run build` followed by `npm run preview`.
 
-## Deployment and accuracy
-
-[GitHub Actions](https://github.com/jaa134/NoradTrack/actions/workflows/ci.yml) checks source pushes and pull requests. Successful releases from `main` publish the verified static site to [`production`](https://github.com/jaa134/NoradTrack/tree/production). Hostinger’s Git integration deploys that branch. See the [Hostinger guide](hosting/README.md) for setup, release controls, recovery and scheduled catalog updates.
-
-Positions and passes are estimates. The bundled catalog is a snapshot from 19 December 2026. Accuracy depends on the age of the orbital records and satellite maneuvers. See [calculation limits](docs/calculations.md) and [imagery and data credits](docs/calculations.md#credits).
+[Explorer guide](docs/explorer.md) · [Architecture](docs/architecture.md) · [Hosting and releases](hosting/README.md) · [Data and imagery credits](docs/calculations.md#credits) · [Report an issue](https://github.com/jaa134/NoradTrack/issues/new)
