@@ -48,9 +48,11 @@ The [home-screen artwork](images/app-icon.svg) has an opaque background. Export 
 | `npm run build`        | Generate the static site and prepare the hosting files.                  |
 | `npm run preview`      | Serve the last build on localhost.                                       |
 
-To clean up changes, run `npm run lint:fix` followed by `npm run format`, then review the diff. Prettier uses a 120-column print width, double quotes, semicolons, one attribute per line and indented Vue scripts and styles. Generated output, the lockfile, static assets and compact data files are excluded.
+Run `npm run format` before `npm run lint:fix` so ESLint sees the final line breaks. Prettier uses a 120-column print width, double quotes, semicolons, one attribute per line and indented Vue scripts and styles. Generated output, the lockfile, static assets and compact data files are excluded.
 
-When you run `npm ci` in a Git checkout, Husky installs the repository hooks. The pre-commit hook runs ESLint and Prettier on staged files. Commitlint checks messages against Conventional Commits.
+ESLint adds blank lines after imports, around functions and larger blocks, and between Vue sections. Keep short declarations together when they serve the same purpose. Leave a blank line when the subject changes, such as moving from camera controls to lighting. In templates and stylesheets, separate groups of controls and individual CSS rules.
+
+When you run `npm ci` in a Git checkout, Husky installs the repository hooks. The pre-commit hook formats staged files, applies ESLint fixes and tidies any imports ESLint rewrites. Commitlint checks messages against Conventional Commits.
 
 ## Unit tests and coverage
 
