@@ -114,6 +114,8 @@ jobs:
           path: .output/public
       - name: Publish the verified site to production
         id: publish
+        env:
+          LIVE_CATALOG_URL: https://noradtrack.jacob-alspaw.com/data/active.csv
         run: bash hosting/publish-production.sh
       # The branch must exist before it can be selected in hPanel.
       - name: Wait for Hostinger to serve this build

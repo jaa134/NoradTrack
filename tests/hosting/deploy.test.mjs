@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 
 const rules = readFileSync("hosting/htaccess.txt", "utf8");
 const header = "OBJECT_NAME,OBJECT_ID,EPOCH,NORAD_CAT_ID,MEAN_MOTION\n";
@@ -15,7 +16,7 @@ function write(path, body) {
 
 // Exercise the real publisher against a local bare remote, including the first
 // release where production doesn't exist yet. Never contact GitHub or Hostinger.
-function checkout(t) {
+function checkout(t, liveCatalog) {
   const dir = mkdtempSync(join(tmpdir(), "noradtrack-release-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const remote = join(dir, "remote.git");
@@ -30,6 +31,7 @@ function checkout(t) {
     GIT_COMMITTER_NAME: "Test",
     GIT_COMMITTER_EMAIL: "test@example.com",
     GITHUB_OUTPUT: output,
+    LIVE_CATALOG_URL: liveCatalog ? pathToFileURL(liveCatalog).href : "",
   };
   const git = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
   mkdirSync(cwd);
@@ -113,6 +115,40 @@ test("a repeat is a no-op and a new release appends history and drops obsolete c
   assert.equal(production("log", "-1", "--format=%P"), first);
   assert(!production("ls-tree", "-r", "--name-only").includes("old.js"));
   assert(!existsSync(output));
+});
+
+test("a deployment carries forward newer validated orbits between scheduled updates", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "noradtrack-feed-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const live = join(dir, "live.csv");
+  const { git, publish, remote, release } = checkout(t, live);
+  const [columns, row] = readFileSync("tests/fixtures/denver.csv", "utf8").trim().split(/\r?\n/);
+  const records = Array.from({ length: 1200 }, (_, i) => row.replace("48274", String(100000 + i)));
+  const seed = [columns, ...records].join("\n");
+  const updated = seed.replaceAll("2026-12-19", "2026-12-20");
+  const deploy = (expected) => {
+    // Each CI run starts from a fresh artifact containing the old bundled CSV.
+    write(join(release, "data/active.csv"), seed);
+    const result = publish();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const published = git("--git-dir", remote, "show", "production:data/active.csv");
+    assert.ok(published === expected, result.stdout + result.stderr);
+  };
+  write(live, updated);
+  deploy(seed); // No site is connected on first publication.
+  deploy(updated);
+  for (const candidate of [
+    updated.replaceAll("T06:", "T05:"),
+    updated.replaceAll("2026-12-20", "2026-12-21").split("\n").slice(0, 1001).join("\n"),
+    updated.replace("100001", "100000"),
+    "<html>Service unavailable</html>",
+    "",
+  ]) {
+    write(live, candidate);
+    deploy(updated);
+  }
+  rmSync(live);
+  deploy(updated);
 });
 
 test("a mismatched checkout or outdated main cannot publish", (t) => {

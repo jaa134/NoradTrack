@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish only the checked artifact. Hostinger follows this independent history.
+# Publish the checked site with the latest validated orbit data.
 set -euo pipefail
 
 release="$PWD/.output/public"
@@ -10,17 +10,8 @@ if [[ $source_commit != "${GITHUB_SHA:?Missing source commit}" ]]; then
 fi
 node hosting/verify-release.mjs "$release"
 
-# An empty index keeps source files out and drops obsolete generated assets.
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-git_dir=$(git rev-parse --absolute-git-dir)
-tree=$(
-  export GIT_INDEX_FILE="$work/index" GIT_DIR="$git_dir" GIT_WORK_TREE="$release"
-  cd "$release"
-  git read-tree --empty
-  git -c core.autocrlf=false add --force --all -- .
-  git write-tree
-)
 
 # An absent branch is expected once. A failed lookup must stop the release.
 existing=$(git ls-remote origin refs/heads/production)
@@ -32,7 +23,29 @@ if [[ -n $existing ]]; then
     echo "::error::The production branch contains source code. Review it before publishing." >&2
     exit 1
   fi
+  # Hostinger replaces the whole directory. Its cron job can have newer data
+  # than both the last Git release and the fixed snapshot used by Playwright.
+  if [[ -n ${LIVE_CATALOG_URL:-} ]]; then
+    git show "$previous:data/active.csv" > "$work/previous.csv"
+    if ! curl --fail --silent --show-error --compressed --max-time 25 --retry 1 \
+      --header 'Cache-Control: no-cache' --output "$work/live.csv" "$LIVE_CATALOG_URL"; then
+      echo "::warning::Live catalog unavailable. Checking the previous release instead."
+      rm -f "$work/live.csv"
+    fi
+    php hosting/prepare-catalog.php "$release/data/active.csv" "$work/previous.csv" "$work/live.csv"
+  fi
 fi
+
+# An empty index keeps source files out and drops obsolete generated assets.
+git_dir=$(git rev-parse --absolute-git-dir)
+tree=$(
+  export GIT_INDEX_FILE="$work/index" GIT_DIR="$git_dir" GIT_WORK_TREE="$release"
+  cd "$release"
+  git read-tree --empty
+  git -c core.autocrlf=false add --force --all -- .
+  git write-tree
+)
+
 latest=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
 if [[ $source_commit != "$latest" ]]; then
   echo "::error::A newer commit is on main. Publish its verified build instead." >&2

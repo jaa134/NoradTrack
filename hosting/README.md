@@ -2,7 +2,7 @@
 
 [GitHub Actions](https://github.com/jaa134/NoradTrack/actions/workflows/ci.yml) · [Release history](https://github.com/jaa134/NoradTrack/commits/production/) · [Live site](https://noradtrack.jacob-alspaw.com/)
 
-Develop on `main`. Hostinger follows `production`, an independent branch containing the tested static site, public cache rules and starter satellite catalog. Keep the source, private updater and hosting credentials out of that branch. Never merge the branches.
+Develop on `main`. Hostinger follows `production`, an independent branch containing the tested static site, public cache rules and satellite catalog. Keep the source, private updater and hosting credentials out of that branch. Never merge the branches.
 
 ## Connect the subdomain
 
@@ -22,7 +22,9 @@ Develop on `main`. Hostinger follows `production`, an independent branch contain
 ## What runs on each release
 
 - The [workflow](../.github/workflows/ci.yml) checks source pushes and pull requests. It tests the app, browser flows, catalog updater and publisher. On `main` it saves the tested static site for seven days.
-- The publish job downloads the same archive and [verifies it](verify-release.mjs) again, including the exact public `.htaccess`. The [publisher](publish-production.sh) checks that `main` still matches the tested commit, skips identical trees and appends each new build to `production`. Only this job has write access. It uses GitHub’s job token. No Hostinger credentials are required in GitHub.
+- The publish job downloads the same archive and [verifies it](verify-release.mjs) again, including the exact public `.htaccess`. The first release uses the bundled catalog.
+- On subsequent releases the [publisher](publish-production.sh) reads the public CSV from Hostinger immediately before publishing. It [selects the newest valid catalog](prepare-catalog.php) by median orbit epoch across the bundled snapshot, previous release and live site. It uses the scheduled updater’s validation rules and keeps the newer validated Git copy if the live file is missing, incomplete or older. Only `data/active.csv` can change in this step. The publisher makes no requests to CelesTrak.
+- The publisher checks that `main` still matches the tested commit, skips identical trees and appends each new build to `production`. Only this job has write access. It uses GitHub’s job token. No Hostinger credentials are required in GitHub.
 - Hostinger pulls updates to `production`. The first run creates the branch so you can connect it in hPanel. Starting with the next publish, CI waits about three minutes for the live homepage, JavaScript, styles, both workers and catalog. If verification fails, the release stays in Git for inspection.
 - Set the [repository variable](https://github.com/jaa134/NoradTrack/settings/variables/actions) `HOSTINGER_AUTO_DEPLOY` to `true` to publish successful pushes to `main` or `false` to pause. In **Actions → CI → Run workflow** on `main`, choose `checks-only` or `publish`. Manual publishing works while automatic publication is paused. Keep the `production` environment restricted to `main`.
 - Pushes to `production` skip CI. A direct change to that branch can still trigger Hostinger.
