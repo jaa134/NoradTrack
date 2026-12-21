@@ -15,12 +15,15 @@ function orientationSample(e: Reading, screenAngle: number): Sample | undefined 
   if (alpha != null && !Number.isFinite(alpha)) return;
   const axes = deviceAxes(alpha ?? 0, beta, gamma, screenAngle);
   const validAccuracy = accuracy == null || (Number.isFinite(accuracy) && accuracy >= 0);
+
   if (alpha != null && (e.absolute || e.type === "deviceorientationabsolute")) {
     return { axes, reference: "compass", accuracy: validAccuracy ? accuracy : undefined };
   }
+
   if (heading != null && Number.isFinite(heading) && heading >= 0 && heading < 360 && validAccuracy) {
     return { axes: turnAxes(axes, relative(heading, angles(axes.forward).az)), reference: "compass", accuracy };
   }
+
   // Tilt is independent of yaw. A missing alpha cannot be calibrated by facing north.
   return { axes, reference: alpha == null ? "tilt" : "relative" };
 }
@@ -44,52 +47,65 @@ export function finderDevices({
   request: () => void;
   s: ReturnType<typeof useTracker>;
 }) {
-  const camera = ref(false),
-    interrupted = ref(false),
-    waiting = ref(false),
-    alignmentMessage = ref(""),
-    requesting = ref(false),
-    reading = shallowRef<Sample>();
+  const camera = ref(false);
+  const interrupted = ref(false);
+
+  const waiting = ref(false);
+  const alignmentMessage = ref("");
+  const requesting = ref(false);
+  const reading = shallowRef<Sample>();
+
   onBeforeUnmount(() => {
     closed = true;
   });
+
   let stream: MediaStream | undefined,
     timeout = 0,
     closed = false;
+
   function stopCamera() {
     stream?.getTracks().forEach((t) => t.stop());
     if (video.value) video.value.srcObject = null;
     camera.value = false;
     stream = undefined;
   }
+
   async function toggleCamera() {
     message.value = "";
+
     if (camera.value) {
       stopCamera();
       return;
     }
+
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       message.value = "Camera unavailable here. Use HTTPS or continue with the sky map.";
       return;
     }
+
     requesting.value = true;
+
     try {
       const feed = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: "environment" } },
         audio: false,
       });
+
       if (closed || document.hidden || !video.value) {
         feed.getTracks().forEach((t) => t.stop());
         return;
       }
+
       stream = feed;
       video.value.srcObject = feed;
       feed.getVideoTracks()[0]?.addEventListener("ended", stopCamera, { once: true });
       await video.value.play();
+
       if (!stream || closed || document.hidden) {
         stopCamera();
         return;
       }
+
       s.realtime();
       camera.value = true;
       guided.value = false;
@@ -101,6 +117,7 @@ export function finderDevices({
       requesting.value = false;
     }
   }
+
   const sensors = computed(() => !!reading.value);
   const accuracy = computed(() => reading.value?.accuracy);
   const canAlign = computed(() => sensors.value && reading.value?.reference !== "tilt");
@@ -118,26 +135,33 @@ export function finderDevices({
   let lastRead = 0;
   let lastScreen = 0;
   let recovery: { from: Axes; start: number } | undefined;
+
   function currentAxes() {
     if (!reading.value) return;
     const { axes: raw } = reading.value;
     const axes = offset.value == null ? raw : turnAxes(raw, offset.value);
+
     if (recovery) {
       const progress = (performance.now() - recovery.start) / 240;
+
       if (progress < 1) {
         request();
         return blendAxes(recovery.from, axes, progress * (2 - progress));
       }
+
       recovery = undefined;
     }
+
     return axes;
   }
+
   function resetHeading() {
     offset.value = undefined;
     alignmentMessage.value = "";
     recovery = undefined;
     request();
   }
+
   function stopSensors() {
     session++;
     clearTimeout(timeout);
@@ -146,11 +170,13 @@ export function finderDevices({
     window.removeEventListener("deviceorientation", orientation);
     window.removeEventListener("devicemotion", motion);
     const axes = currentAxes();
+
     if (axes && !relativeOnly.value) {
       const a = angles(axes.forward);
       az.value = a.az;
       el.value = a.el;
     }
+
     waiting.value = interrupted.value = false;
     reading.value = undefined;
     resetHeading();
@@ -160,6 +186,7 @@ export function finderDevices({
   // readings become invalid or independent rotation data shows movement.
   function checkInterruption() {
     if (!reading.value || interrupted.value || timeout) return;
+
     timeout = window.setTimeout(
       () => {
         interrupted.value = true;
@@ -170,24 +197,29 @@ export function finderDevices({
       Math.max(200, signalGap - (performance.now() - lastRead)),
     );
   }
+
   function motion(event: DeviceMotionEvent) {
     // Orientation and motion events can arrive a few frames apart during a pan.
     if (performance.now() - lastRead < 100) return;
     const rate = event.rotationRate;
     if (rate && Math.hypot(rate.alpha ?? 0, rate.beta ?? 0, rate.gamma ?? 0) > 8) checkInterruption();
   }
+
   function orientation(e: Reading) {
     const angle = screen.orientation?.angle ?? (window as Window & { orientation?: number }).orientation ?? 0;
     const sample = orientationSample(e, angle);
+
     if (!sample) {
       checkInterruption();
       return;
     }
+
     const now = performance.now();
     const gap = now - lastRead;
     const previous = reading.value;
     // Some browsers send a second, relative stream alongside compass events.
     if (previous?.reference === "compass" && sample.reference !== "compass" && gap < signalGap) return;
+
     if (previous?.reference !== sample.reference) {
       const from = offset.value != null ? currentAxes() : undefined;
       resetHeading();
@@ -199,6 +231,7 @@ export function finderDevices({
     } else {
       sample.axes = smoothAxes(previous.axes, sample.axes, gap);
     }
+
     reading.value = sample;
     lastRead = now;
     lastScreen = angle;
@@ -207,18 +240,23 @@ export function finderDevices({
     waiting.value = interrupted.value = guided.value = false;
     request();
   }
+
   async function toggleSensors() {
     message.value = "";
+
     if (sensors.value || waiting.value) {
       stopSensors();
       return;
     }
+
     if (!window.isSecureContext || !window.DeviceOrientationEvent) {
       message.value = "Compass unavailable. Drag or use the arrow keys to aim.";
       return;
     }
+
     const id = ++session;
     waiting.value = true;
+
     try {
       const device = window.DeviceOrientationEvent as typeof DeviceOrientationEvent & {
         requestPermission?: (absolute?: boolean) => Promise<string>;
@@ -228,6 +266,7 @@ export function finderDevices({
       window.addEventListener("deviceorientationabsolute", orientation as EventListener);
       window.addEventListener("deviceorientation", orientation);
       window.addEventListener("devicemotion", motion);
+
       timeout = window.setTimeout(() => {
         stopSensors();
         message.value = "No orientation signal. Drag to aim manually.";
@@ -238,13 +277,16 @@ export function finderDevices({
       message.value = "Motion access unavailable. Drag to aim manually.";
     }
   }
+
   function align() {
     if (!reading.value || !canAlign.value || interrupted.value) return;
     const { az, el } = angles(reading.value.axes.forward);
+
     if (Math.abs(el) > 70) {
       alignmentMessage.value = "Lower your phone toward the horizon before aligning.";
       return;
     }
+
     recovery = undefined;
     offset.value = Math.round(relative(0, az));
     alignmentMessage.value = "North aligned for this session.";
