@@ -19,7 +19,8 @@
 ## Time and sharing
 
 - Times use the device’s time zone and a 24-hour clock, even when you select a distant observation point. Pause time, drag the timeline or choose a positive or negative rate. Select the clock to see today and the next seven dates. Selecting a date uses the current local time of day on that date. Press Escape or tap outside the timeline to collapse it. Go live resynchronizes with the device clock.
-- Hosted links include the selected object and view. Paused or simulated links include the chosen instant. Coordinates stay out of links.
+- Open a satellite’s details and choose **Share** to open your device’s sharing menu. If the menu is unavailable, NoradTrack copies the link or displays it for you to copy. Canceling the menu leaves your clipboard untouched.
+- Links include the selected satellite and view. Paused or simulated links include the chosen instant. Observer coordinates stay private. Link previews use the same NoradTrack artwork for every satellite.
 
 ## Tonight, Sky and Radar
 

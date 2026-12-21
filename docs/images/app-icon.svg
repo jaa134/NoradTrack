@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="sky" cx=".7" cy=".13" r=".96">
+      <stop stop-color="#123650"/>
+      <stop offset=".55" stop-color="#0a2038"/>
+      <stop offset="1" stop-color="#051023"/>
+    </radialGradient>
+    <linearGradient id="sphere" x1=".25" y1="0" x2=".65" y2="1">
+      <stop stop-color="#12405a"/>
+      <stop offset=".65" stop-color="#0a253f"/>
+      <stop offset="1" stop-color="#061932"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="1" x2=".92" y2="0">
+      <stop stop-color="#2cc2ca"/>
+      <stop offset=".52" stop-color="#59eedc"/>
+      <stop offset="1" stop-color="#a2ffe6"/>
+    </linearGradient>
+    <linearGradient id="path" x1="0" y1=".5" x2="1" y2=".5">
+      <stop stop-color="#44e3d6"/>
+      <stop offset=".45" stop-color="#8dffe4"/>
+      <stop offset="1" stop-color="#c6fff1"/>
+    </linearGradient>
+    <mask id="overlap" maskUnits="userSpaceOnUse" x="-256" y="-256" width="512" height="512">
+      <rect x="-256" y="-256" width="512" height="512" fill="white"/>
+      <path d="M-220 0 A220 69 0 0 0 220 0" fill="none" stroke="black" stroke-width="43"/>
+    </mask>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <g transform="translate(256 256)">
+    <g transform="rotate(-38)" fill="none" stroke-width="22">
+      <path d="M-220 0 A220 69 0 0 1 220 0" stroke="#37c7c5"/>
+      <circle mask="url(#overlap)" r="133" fill="url(#sphere)" stroke="url(#rim)" stroke-width="25"/>
+      <path d="M-220 0 A220 69 0 0 0 220 0" stroke="url(#path)" stroke-linecap="round"/>
+      <circle cx="216" cy="-13" r="34" fill="#adffea" stroke="#102f48" stroke-width="10"/>
+    </g>
+  </g>
+</svg>

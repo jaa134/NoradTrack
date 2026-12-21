@@ -42,9 +42,9 @@ To roll back, revert the source change on `main` and let the checks run again. F
 
 ## Manual upload
 
-Use a staging domain or preview site to review the build before replacing an existing site. Copy the contents of `.output/public/` (or the unpacked release archive) to the subdomain document root. Preserve the existing `data/active.csv`. The root should contain index.html, _nuxt, textures, data and orbit.svg. No running Node process is required. Use HTTPS for device location, camera access, motion sensors and clipboard support.
+Use a staging domain or preview site to review the build before replacing an existing site. Copy the contents of `.output/public/` (or the unpacked release archive) to the subdomain document root. Preserve the existing `data/active.csv`. Include the icons, `site.webmanifest` and `social-card.jpg` alongside the generated pages, scripts, textures and catalog. No running Node process is required. Use HTTPS for device location, camera access, motion sensors, sharing and clipboard support.
 
-Include the hidden .htaccess file from the build. If the site already uses one, merge the rules and preserve its existing configuration. The supplied rules request compression for CSV, JavaScript, CSS and HTML where supported. They allow HTML, JSON and catalog files to revalidate, cache images for a day and keep the build’s hashed scripts and styles for a year. Scope long-term caching to the generated assets if you serve other scripts or styles under the same root.
+Include the hidden .htaccess file from the build. If the site already uses one, merge the rules and preserve its existing configuration. The supplied rules request compression for text assets where supported. Browsers revalidate the pages, catalog, manifest, JSON, PNG, ICO and JPEG files. They can cache SVG and WebP images for a day and the build’s hashed scripts and styles for a year. Scope long-term caching to the generated assets if you serve other scripts or styles under the same root.
 
 After upload, check the browser’s Network panel with caching disabled. Verify the response to /data/active.csv has a compressed transfer size and a Cache-Control header that allows revalidation. Hosting or CDN settings may override these directives. If the site returns an error after merging the rules, restore the previous configuration and check the hosting error log.
 

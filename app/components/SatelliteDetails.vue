@@ -1,24 +1,27 @@
 <script setup lang="ts">
   import { satelliteName, timestamp } from "../lib/display";
-  import { PhX, PhStar, PhCrosshair, PhArrowRight, PhLink, PhRocketLaunch, PhBinoculars } from "@phosphor-icons/vue";
+  import { shareSatellite } from "../lib/sharing";
+  import {
+    PhX,
+    PhStar,
+    PhCrosshair,
+    PhArrowRight,
+    PhShareNetwork,
+    PhRocketLaunch,
+    PhBinoculars,
+  } from "@phosphor-icons/vue";
   import { useTracker } from "../stores/tracker";
   import { compass, illumination, sunAt } from "../lib/orbit";
   const s = useTracker();
   const note = ref("");
+  const sharing = ref(false);
   async function share() {
-    if (location.protocol === "file:") {
-      note.value = "Sharing is available on the hosted site.";
-      return;
-    }
-    const url = new URL(location.origin + location.pathname);
-    url.searchParams.set("sat", String(s.selected));
-    url.searchParams.set("view", s.mode);
-    if (!s.live) url.searchParams.set("at", new Date(s.time).toISOString());
+    sharing.value = true;
+    note.value = "";
     try {
-      await navigator.clipboard.writeText(url.href);
-      note.value = "Copied link without observer coordinates.";
-    } catch {
-      note.value = url.href;
+      note.value = await shareSatellite(s.selected, s.selectedInfo?.name, s.mode, s.live ? undefined : s.time);
+    } finally {
+      sharing.value = false;
     }
   }
   function clearSelection() {
@@ -41,12 +44,20 @@
         <PhStar :weight="s.saved.includes(s.selected) ? 'fill' : 'regular'" />
         {{ s.saved.includes(s.selected) ? "Saved" : "Favorite" }}
       </button>
-      <button @click="share">
-        <PhLink />
+      <button
+        :disabled="sharing"
+        @click="share"
+      >
+        <PhShareNetwork />
         Share
       </button>
     </div>
-    <p v-if="note">{{ note }}</p>
+    <p
+      v-if="note"
+      role="status"
+    >
+      {{ note }}
+    </p>
     <dl v-if="s.detail">
       <dt>Altitude</dt>
       <dd>{{ s.detail.height.toFixed(1) }} km</dd>

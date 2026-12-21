@@ -9,6 +9,14 @@ npm run dev
 
 Open the URL Nuxt prints. The bundled orbital catalog and textures are local. The optional NASA daily cloud layer uses the network. To try camera or location features on a physical phone, use a secure HTTPS origin and grant access on the device.
 
+## Icons and link previews
+
+The [browser icon](../public/favicon.svg) uses a bold orbit for small tabs. Export it at 16 and 32 px for the PNGs in `public/icons/` and at 16, 32 and 48 px for `public/favicon.ico`. Keep the transparent [header mark](../public/orbit.svg) separate.
+
+The [home-screen artwork](images/app-icon.svg) has an opaque background. Export the full square at 180 px for Apple and at 192 and 512 px for the [manifest](../public/site.webmanifest). For the 512 px maskable version, scale the centered orbit group to 78% while keeping the full background.
+
+[Nuxt](../nuxt.config.ts) includes the social tags in the static HTML. The [1200 × 630 sharing card](../public/social-card.jpg) uses the globe’s Earth, night and cloud textures with an Inter wordmark. Keep the social image URL absolute and update the site URL if the production domain changes.
+
 ## Linting and formatting
 
 `npm run check` runs ESLint, verifies Prettier formatting, checks the app and test types, checks Vitest coverage and builds the static site. Run [Playwright](#playwright-tests) separately for browser coverage.

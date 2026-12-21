@@ -16,6 +16,7 @@ test("reject invalid coordinates and omit the observation point from shared link
   await tap("Set coordinates");
   await tap("Pause");
   await page.evaluate(() => {
+    Object.defineProperty(navigator, "share", { value: undefined });
     Object.defineProperty(navigator, "clipboard", {
       value: {
         writeText: async () => {

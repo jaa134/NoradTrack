@@ -45,6 +45,17 @@ function checkout(t) {
     "index.html": html,
     "404.html": html,
     "200.html": html,
+    "orbit.svg": "mark",
+    "favicon.svg": "tab icon",
+    "favicon.ico": "legacy tab icon",
+    "icons/favicon-16x16.png": "small tab icon",
+    "icons/favicon-32x32.png": "large tab icon",
+    "apple-touch-icon.png": "apple icon",
+    "icons/icon-192.png": "small app icon",
+    "icons/icon-512.png": "large app icon",
+    "icons/icon-maskable-512.png": "maskable app icon",
+    "site.webmanifest": "manifest",
+    "social-card.jpg": "link preview",
     "data/active.csv": header + "starter\n".repeat(1000),
     "_nuxt/builds/latest.json": '{"id":"build1"}',
     "_nuxt/main.js": "console.log(1)",
@@ -127,7 +138,7 @@ test("server secrets, altered rules, symlinks and incomplete releases fail befor
   const { publish, release, production } = checkout(t);
   assert.equal(publish().status, 0);
   const first = production("rev-parse");
-  for (const file of [".env", "_nuxt/.hidden/file.js", "update-catalog.php", ".htaccess"]) {
+  for (const file of [".env", "_nuxt/.hidden/file.js", "update-catalog.php", ".htaccess", "icons/unlisted.png"]) {
     write(join(release, file), "unapproved");
     assert.notEqual(publish().status, 0);
     rmSync(join(release, file.startsWith("_nuxt/") ? "_nuxt/.hidden" : file), { recursive: true });
@@ -139,6 +150,9 @@ test("server secrets, altered rules, symlinks and incomplete releases fail befor
   rmSync(link);
   for (const file of [
     "data/active.csv",
+    "site.webmanifest",
+    "icons/icon-maskable-512.png",
+    "social-card.jpg",
     "_nuxt/predict-test.js",
     "_nuxt/propagation-test.js",
     "_nuxt/main.js",
