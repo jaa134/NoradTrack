@@ -22,6 +22,7 @@ describe("device preferences", () => {
           earthFX: { terrain: false, volume: "no", quality: "Ultra" },
         }),
     });
+
     const scope = effectScope();
     const prefs = scope.run(preferenceState)!;
     prefs.restore();
@@ -31,14 +32,17 @@ describe("device preferences", () => {
     expect(prefs.showSun.value).toBe(false);
     expect(prefs.earthFX.value).toMatchObject({ quality: "Auto", terrain: false, volume: true });
   });
+
   it("round-trips nested preferences and favorites without saving the observer or forecast", async () => {
     let stored = "";
+
     vi.stubGlobal("localStorage", {
       getItem: () => stored,
       setItem: (_key: string, value: string) => {
         stored = value;
       },
     });
+
     setActivePinia(createPinia());
     const s = useTracker();
     s.observe({ lat: 39.75, lon: -105, elevation: 1609 });
@@ -55,6 +59,7 @@ describe("device preferences", () => {
     expect(stored).not.toMatch(/39\.75|-105|1609|place|passes|observer/);
     s.$dispose();
   });
+
   it("allows session changes when a saved preference is malformed and writes are blocked", async () => {
     const setItem = vi.fn(() => {
       throw new Error("quota");
@@ -68,6 +73,7 @@ describe("device preferences", () => {
     expect(setItem).toHaveBeenCalledOnce();
     expect(prefs.lightGraphics.value).toBe(true);
   });
+
   it("respects the device's data saver in Auto and lets battery saver take priority", () => {
     vi.stubGlobal("navigator", { connection: { saveData: true } });
     const prefs = preferenceState();
@@ -108,6 +114,7 @@ describe("playback and selection", () => {
     expect(clock.live.value).toBe(true);
     expect(clock.rate.value).toBe(1);
   });
+
   it("clears Ride without forgetting favorites or leaving the planner locked to one object", () => {
     setActivePinia(createPinia());
     const s = useTracker();
@@ -124,6 +131,7 @@ describe("playback and selection", () => {
     expect(s.saved).toEqual([]);
     s.$dispose();
   });
+
   it("restores the originating viewpoint after cancelling a planner map pick", () => {
     setActivePinia(createPinia());
     const s = useTracker();

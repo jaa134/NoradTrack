@@ -10,10 +10,12 @@ for (const [name, width, height] of [
     await page.setViewportSize({ width, height });
     await openTracker(page);
     const { tap, observe } = controls(page);
+
     async function scan(state: string) {
       const { violations } = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
         .analyze();
+
       expect
         .soft(
           violations.map(({ id, nodes }) => ({
@@ -24,6 +26,7 @@ for (const [name, width, height] of [
         )
         .toEqual([]);
     }
+
     await scan("Globe");
     await tap("Layer settings");
     await tap("Orbital overlays");

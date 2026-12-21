@@ -3,6 +3,7 @@ import { controls, offline, openTracker, test } from "./explorer";
 
 test.beforeEach(async ({ page }) => {
   test.skip(offline, "Device APIs need a secure origin");
+
   // The orientation API can ask permission asynchronously even for simulated readings.
   await page.addInitScript(() => {
     Object.defineProperty(DeviceOrientationEvent, "requestPermission", {
@@ -10,6 +11,7 @@ test.beforeEach(async ({ page }) => {
       value: async () => "granted",
     });
   });
+
   await openTracker(page);
   const { tap, observe } = controls(page);
   await observe();
@@ -43,6 +45,7 @@ test("Finder handles simulated orientation and releases its camera on exit", asy
   await expect(page.locator(".finder-settings")).toBeHidden();
   await page.setViewportSize(viewport);
   await tap("Compass");
+
   await page.evaluate(() =>
     window.dispatchEvent(
       new DeviceOrientationEvent("deviceorientation", {
@@ -53,6 +56,7 @@ test("Finder handles simulated orientation and releases its camera on exit", asy
       }),
     ),
   );
+
   await expect(page.locator(".aim-label")).toContainText("310°");
   await tap("Camera");
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
@@ -62,6 +66,7 @@ test("Finder handles simulated orientation and releases its camera on exit", asy
   expect(await stream.evaluate((feed) => feed.getVideoTracks().some((t) => t.readyState === "live"))).toBe(true);
   expect(await stream.evaluate((feed) => feed.getAudioTracks().length)).toBe(0);
   await tap("Exit finder");
+
   await expect
     .poll(() => stream.evaluate((feed) => feed.getTracks().every((t) => t.readyState === "ended")))
     .toBe(true);
@@ -138,6 +143,7 @@ test("Finder keeps permission feedback visible and manual aiming usable", async 
   await page.evaluate(() => {
     Object.defineProperty(DeviceOrientationEvent, "requestPermission", { value: async () => "denied" });
   });
+
   await toggle.click();
   await expect(page.getByText("Motion access unavailable. Drag to aim manually.")).toBeInViewport();
   await expect(toggle).not.toBeChecked();
@@ -145,6 +151,7 @@ test("Finder keeps permission feedback visible and manual aiming usable", async 
   await page.evaluate(() => {
     Object.defineProperty(window, "DeviceOrientationEvent", { value: undefined });
   });
+
   await toggle.click();
   await expect(page.getByText("Compass unavailable. Drag or use the arrow keys to aim.")).toBeInViewport();
   await expect(toggle).not.toBeChecked();
@@ -163,27 +170,34 @@ test("Finder guides the same predicted sighting through its live phases", async 
   await expect(subject).toBeVisible();
   await expect(page.locator(".drawer-body [role=status]")).toHaveCount(0);
   const name = await subject.innerText();
+
   await tap("Preview");
   const { start, end } = await page.getByLabel("Pass time").evaluate((element: HTMLInputElement) => ({
     start: Number(element.min),
     end: Number(element.max),
   }));
+
   await tap("Back to forecasts");
   await expect(subject).toHaveText(name);
+
   await tap("Find in live finder");
   const phase = page.locator(".finder-subject small");
   await expect(page.locator(".finder-subject span")).toHaveText(name);
   await expect(phase).toHaveText("Upcoming");
   await expect(button("Center target")).toBeHidden();
+
   await page.clock.setFixedTime(new Date(start - 120000));
   await expect(phase).toHaveText("Approaching");
   await expect(button("Center target")).toBeVisible();
+
   await page.clock.setFixedTime(new Date((start + end) / 2));
   await expect(phase).toHaveText("Visible now");
   await expect(page.locator(".finder-status")).toContainText("left");
+
   await page.clock.setFixedTime(new Date(end + 1000));
   await expect(phase).toHaveText("Pass complete");
   await expect(button("Center target")).toBeHidden();
+
   await page.clock.setFixedTime(new Date(end + 21000));
   await expect(phase).not.toHaveText("Pass complete");
 });

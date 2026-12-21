@@ -28,6 +28,7 @@ describe("catalog integrity", () => {
       else expect(stamp).toThrow();
     },
   );
+
   it.each([
     row.replace("48274", "0"),
     row.replace("48274", "-5"),
@@ -41,9 +42,11 @@ describe("catalog integrity", () => {
   ])("rejects a bad update even if it contains good records (%#)", (bad) => {
     expect(() => parseCatalog([header, row, bad].join("\n"))).toThrow();
   });
+
   it("requires the orbit columns", () => {
     expect(() => parseCatalog(example.replace("MEAN_MOTION_DDOT", "UNKNOWN"))).toThrow();
   });
+
   it("stores and reads only the public CSV with its epoch and count", async () => {
     vi.stubGlobal("location", { protocol: "https:" });
     const cache = new Map<string, Response>();
@@ -52,12 +55,15 @@ describe("catalog integrity", () => {
     await saveSnapshot(example, { epoch, count: 1000 });
     expect([...cache.keys()]).toEqual(["/data/active.csv"]);
     expect(await readSnapshot()).toEqual({ text: example, epoch, count: 1000 });
+
     cache.set(
       "/data/active.csv",
       new Response(example, { headers: { "X-Orbit-Epoch": String(epoch), "X-Orbit-Count": "99" } }),
     );
+
     expect(await readSnapshot()).toBeUndefined();
   });
+
   it("uses the embedded CSV on file URLs without accessing the network or caches", async () => {
     const fetch = vi.fn(),
       open = vi.fn();
@@ -88,22 +94,27 @@ describe("catalog updates", () => {
   const ready = { type: "ready", objects };
   const fetch = vi.fn<typeof globalThis.fetch>();
   let s: ReturnType<typeof useTracker>;
+
   beforeEach(() => {
     vi.useFakeTimers({ now: epoch });
     setActivePinia(createPinia());
     WorkerStub.install();
     vi.stubGlobal("document", { hidden: false, removeEventListener: vi.fn() });
     vi.stubGlobal("location", { protocol: "http:" });
+
     vi.stubGlobal(
       "fetch",
       fetch.mockReset().mockImplementation(async () => new Response(csv)),
     );
+
     s = useTracker();
   });
+
   afterEach(() => {
     s.stop();
     s.$dispose();
   });
+
   async function load() {
     const request = s.load();
     await vi.advanceTimersByTimeAsync(0);
@@ -112,6 +123,7 @@ describe("catalog updates", () => {
     await request;
     return worker;
   }
+
   it("ignores a superseded catalog and falls back to ISS for a missing shared ID", async () => {
     s.select(999999);
     const pending = s.load();
@@ -125,6 +137,7 @@ describe("catalog updates", () => {
     expect(s.selected).toBe(25544);
     expect(current.last).toMatchObject({ id: 25544, interpolate: true, path: true });
   });
+
   it("discards a late frame after a mode change and requests only the selected slot for Sky", async () => {
     const worker = await load();
     const old = worker.last;
@@ -137,6 +150,7 @@ describe("catalog updates", () => {
     worker.reply({ type: "frame", generation: worker.last.generation, result: { ...frame, count: 1, slots: [0] } });
     expect(s.data?.slots).toEqual([0]);
   });
+
   it("keeps a healthy worker when an update is truncated", async () => {
     const active = await load();
     expect(s.checkedAt).toBe(epoch);
@@ -156,6 +170,7 @@ describe("catalog updates", () => {
     expect(s.isReady).toBe(true);
     expect(s.error).toBe("");
   });
+
   it("retries server errors with backoff and cancels outstanding retries on shutdown", async () => {
     fetch.mockImplementation(async () => new Response("unavailable", { status: 503 }));
     await s.load();
@@ -170,6 +185,7 @@ describe("catalog updates", () => {
     await vi.advanceTimersByTimeAsync(900000);
     expect(fetch).toHaveBeenCalledTimes(3);
   });
+
   it("terminates an unresponsive parser and can recover on manual retry", async () => {
     const pending = s.load();
     await vi.advanceTimersByTimeAsync(20001);

@@ -56,6 +56,7 @@ const frameRequest: FrameRequest = {
   interpolate: false,
   minimum: 10,
 };
+
 describe("position worker", () => {
   it("reports malformed input and serves the requested target records after a valid load", async () => {
     const { send, last } = await channel<Extract<PropagationReply, { type: "targets" }>>("propagation");
@@ -67,6 +68,7 @@ describe("position worker", () => {
     expect(last()).toMatchObject({ type: "targets", token: 7 });
     expect(last().rows.map((r) => r.info)).toEqual([station.info]);
   });
+
   it("transfers live position buffers without detaching the next frame or resending an unchanged orbit", async () => {
     const { send, last } = await channel<FrameReply>("propagation");
     const request = { ...frameRequest, interpolate: true, path: true };
@@ -83,6 +85,7 @@ describe("position worker", () => {
     expect(last().generation).toBe(2);
     expect(last().arc).toHaveLength(241);
   });
+
   it("keeps compact sky slots aligned and applies the minimum elevation to Radar", async () => {
     const { send, last } = await channel<FrameReply>("propagation");
     await send({ type: "load", csv });
@@ -98,6 +101,7 @@ describe("position worker", () => {
 });
 
 type ForecastReply = Extract<PredictionReply, { type: "passes" }>;
+
 const forecast: PredictionRequest = {
   type: "predict",
   request: 1,
@@ -109,6 +113,7 @@ const forecast: PredictionRequest = {
   minimum: 10,
   trains: false,
 };
+
 describe("pass worker", () => {
   it("reports the preliminary passes before the completed train scan and omits unknown targets", async () => {
     const { send, last, messages } = await channel<ForecastReply>("predict");
@@ -121,6 +126,7 @@ describe("pass worker", () => {
     expect(new Set(passes.map((p) => p.id))).toEqual(new Set([id]));
     expect(passes.find((p) => p.visible)).toMatchObject({ endReason: "shadow" });
   });
+
   it("reports a train separately when three objects in a single launch share a visible track", async () => {
     const { send, last } = await channel<ForecastReply>("predict");
     const rows = ["A", "B", "C"].map((suffix, i) => ({
@@ -131,6 +137,7 @@ describe("pass worker", () => {
     expect(last().passes).toEqual([]);
     expect(last().clusters).toContainEqual(expect.objectContaining({ train: [100, 101, 102], visible: true }));
   });
+
   it("reuses supplied rows but invalidates forecasts after elevation, observer and range changes", async () => {
     const { send, last } = await channel<ForecastReply>("predict");
     await send(forecast);
@@ -145,6 +152,7 @@ describe("pass worker", () => {
     expect(last().passes.length).toBeGreaterThan(initial.length);
     expect(last().passes.at(-1)!.start.time).toBeGreaterThan(forecast.time + 6 * 86400000);
   });
+
   it("drops completed sightings while reusing the same ten-minute interval", async () => {
     const { send, last } = await channel<ForecastReply>("predict");
     await send({ ...forecast, time });
@@ -155,6 +163,7 @@ describe("pass worker", () => {
     await send({ ...forecast, time: active.end.time, rows: [], request: 2 });
     expect(last().passes[0]!.start.time).toBeGreaterThan(active.end.time);
   });
+
   it("suppresses remaining messages from a cancelled search, then accepts a new observer", async () => {
     const { send, messages, last } = await channel<ForecastReply>("predict");
     const pending = send({ ...forecast, days: 7 });

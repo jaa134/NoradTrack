@@ -17,6 +17,7 @@ describe("Atmosphere and exposure", () => {
     const clear = new Vector3(1, 0, 0);
     expect(apparentSun(eye, clear, new Vector3()).equals(clear)).toBe(true);
   });
+
   it("dims the stars for visible sunlight and restores them more slowly", () => {
     expect(ambientTarget(1, 1, 0, true)).toBeLessThan(0.05);
     expect(ambientTarget(1, 0, 0, true)).toEqual(1);
@@ -25,6 +26,7 @@ describe("Atmosphere and exposure", () => {
     expect(1 - adaptExposure(1, 0, 0.2)).toBeGreaterThan(adaptExposure(0, 1, 0.2));
     expect(adaptExposure(0, 1, 1)).toBeCloseTo(adaptExposure(adaptExposure(0, 1, 0.5), 1, 0.5));
   });
+
   it("frames the night side above the magnetic pole in both seasons", () => {
     for (const y of [-0.4, 0.4]) {
       const sun = new Vector3(1, y, 0.15).normalize();
@@ -45,6 +47,7 @@ describe("Local terrain", () => {
     expect(tileIndex(0, 0)).toBe(156);
     for (let i = 0; i < 288; i++) expect(existsSync("public" + textureURL("detail/" + i))).toBe(true);
   });
+
   it("prioritizes the camera center, respects the budget and ignores empty space", () => {
     const camera = new PerspectiveCamera(55, 2, 0.001, 50);
     camera.position.set(1.4, 0.06, -0.08);
@@ -62,6 +65,7 @@ describe("Cloud cover", () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
+
   it("uses the previous UTC day and global bounds without a local position", () => {
     const date = observationDay(Date.parse("2027-01-01T00:00Z"));
     expect(date).toBe("2026-12-31");
@@ -70,6 +74,7 @@ describe("Cloud cover", () => {
     expect(url.searchParams.get("BBOX")).toBe("-180,-90,180,90");
     expect(url.searchParams.get("LAYERS")).toBe("MODIS_Aqua_Cloud_Fraction_Night");
   });
+
   it("averages valid passes, keeping missing swaths separate from zero cover", () => {
     const clear = [102, 0, 119, 255],
       overcast = [255, 0, 5, 255],
@@ -80,6 +85,7 @@ describe("Cloud cover", () => {
     expect(a[0]).toBeCloseTo(127, 0);
     expect([...a.slice(4)]).toEqual([255, 255, 0, 255, 0, 0, 0, 255, 0, 255, 0, 255]);
   });
+
   it("uses a dated packaged observation without any external request offline", async () => {
     vi.stubGlobal("location", { protocol: "file:" });
     const fetch = vi.fn();

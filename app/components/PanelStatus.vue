@@ -2,6 +2,7 @@
   defineProps<{ message: string; retry?: string; compact?: boolean }>();
   defineEmits<{ retry: [] }>();
 </script>
+
 <template>
   <component
     :is="compact ? 'small' : 'p'"

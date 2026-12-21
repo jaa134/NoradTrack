@@ -17,6 +17,7 @@ test("the static page exposes the sharing card and install icons without running
   const response = await page.request.get("/site.webmanifest");
   const manifest = await response.json();
   expect(manifest).toMatchObject({ name: "NoradTrack", start_url: "/", display: "standalone" });
+
   expect(manifest.icons).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ sizes: "192x192", purpose: "any" }),
@@ -24,6 +25,7 @@ test("the static page exposes the sharing card and install icons without running
       expect.objectContaining({ sizes: "512x512", purpose: "maskable" }),
     ]),
   );
+
   for (const { src, sizes } of [
     ...manifest.icons,
     { src: "/apple-touch-icon.png", sizes: "180x180" },

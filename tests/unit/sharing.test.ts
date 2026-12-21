@@ -3,11 +3,13 @@ import { shareSatellite } from "../../app/lib/sharing";
 
 describe("satellite sharing", () => {
   const writeText = vi.fn();
+
   beforeEach(() => {
     writeText.mockReset();
     vi.stubGlobal("location", new URL("https://example.org/?lat=40&lon=-105&at=old#private"));
     vi.stubGlobal("navigator", { clipboard: { writeText } });
   });
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -29,13 +31,16 @@ describe("satellite sharing", () => {
 
   it("copies a paused link when sharing is unsupported or blocked", async () => {
     const share = vi.fn().mockRejectedValue(new DOMException("Blocked", "NotAllowedError"));
+
     for (const device of [{}, { share, canShare: () => false }, { share }]) {
       vi.stubGlobal("navigator", { ...device, clipboard: { writeText } });
       expect(await shareSatellite(48274, "CSS", "Sky", 0)).toContain("Copied link");
+
       expect(writeText).toHaveBeenLastCalledWith(
         "https://example.org/?sat=48274&view=Sky&at=1970-01-01T00%3A00%3A00.000Z",
       );
     }
+
     expect(share).toHaveBeenCalledOnce();
     expect(writeText).toHaveBeenCalledTimes(3);
   });

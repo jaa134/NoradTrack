@@ -13,6 +13,7 @@ describe("local detail tiles", () => {
   const camera = new PerspectiveCamera(55, 2, 0.001, 50);
   const redraw = vi.fn();
   let tiles: ReturnType<typeof terrainCache>;
+
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal("window", { setTimeout });
@@ -23,7 +24,9 @@ describe("local detail tiles", () => {
     redraw.mockClear();
     tiles = terrainCache(redraw);
   });
+
   afterEach(() => tiles.dispose());
+
   it("waits for the camera to settle, limits concurrent requests and drops late tiles after zooming out", async () => {
     const pending: Array<() => void> = [];
     const load = vi.spyOn(ImageLoader.prototype, "loadAsync").mockImplementation(
@@ -52,6 +55,7 @@ describe("local detail tiles", () => {
     expect(load).toHaveBeenCalledTimes(3);
     expect(tiles.uniforms.tileIndex.value.every((entry) => entry.x === -1)).toBe(true);
   });
+
   it("keeps the global map available without a request loop when local tiles fail", async () => {
     const load = vi.spyOn(ImageLoader.prototype, "loadAsync").mockRejectedValue(new Error("offline"));
     tiles.update(camera, 2, 0, true);
@@ -64,24 +68,30 @@ describe("local detail tiles", () => {
 
 describe("optional cloud imagery", () => {
   const date = "2027-01-01";
+
   beforeEach(() => {
     vi.stubGlobal("location", { protocol: "https:" });
     vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({}) }) });
   });
+
   it("uses the archived observation and releases an unexpected image", async () => {
     const close = vi.fn();
+
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response("image")),
     );
+
     vi.stubGlobal("createImageBitmap", async () => ({ width: 12, height: 12, close }));
     vi.spyOn(TextureLoader.prototype, "loadAsync").mockResolvedValue(new Texture());
     const result = await cloudObservation(date, new AbortController().signal);
     expect(result).toMatchObject({ archived: true, date: archiveDay });
     expect(close).toHaveBeenCalledOnce();
   });
+
   it("cancels the outstanding request without loading the fallback when the layer is switched off", async () => {
     const fallback = vi.spyOn(TextureLoader.prototype, "loadAsync").mockResolvedValue(new Texture());
+
     vi.stubGlobal(
       "fetch",
       (_url: string, { signal }: { signal: AbortSignal }) =>
@@ -89,6 +99,7 @@ describe("optional cloud imagery", () => {
           signal.addEventListener("abort", () => reject(signal.reason));
         }),
     );
+
     const controller = new AbortController();
     const pending = cloudObservation(date, controller.signal);
     controller.abort();

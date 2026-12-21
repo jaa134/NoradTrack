@@ -30,6 +30,7 @@ test("a crashed position worker restarts from memory without a download", async 
   await page.addInitScript(() => {
     const Base = window.Worker;
     const workers: Worker[] = [];
+
     window.addEventListener(
       "simulate-crash",
       () => {
@@ -40,6 +41,7 @@ test("a crashed position worker restarts from memory without a download", async 
       },
       { once: true },
     );
+
     window.Worker = class extends Base {
       constructor(...args: ConstructorParameters<typeof Worker>) {
         super(...args);
@@ -47,11 +49,14 @@ test("a crashed position worker restarts from memory without a download", async 
       }
     };
   });
+
   await openTracker(page);
   const requests: string[] = [];
+
   page.on("request", (request) => {
     if (request.url().endsWith("/data/active.csv")) requests.push(request.url());
   });
+
   const nextWorker = page.waitForEvent("worker");
   await page.evaluate(() => window.dispatchEvent(new Event("simulate-crash")));
   await nextWorker;

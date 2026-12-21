@@ -14,24 +14,29 @@ vi.mock("vue", async (importOriginal) => ({
 function setup() {
   const s = useTracker();
   s.jump(1000);
+
   const video = { srcObject: null, play: vi.fn().mockResolvedValue(undefined) };
   const track = { stop: vi.fn(), addEventListener: vi.fn() };
   const feed = { getVideoTracks: () => [track], getTracks: () => [track] };
   const media = vi.fn().mockResolvedValue(feed);
   const permission = vi.fn().mockResolvedValue("granted");
+
   const events = Object.assign(new EventTarget(), {
     isSecureContext: true,
     DeviceOrientationEvent: { requestPermission: permission },
     setTimeout,
   });
+
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: media } });
   vi.stubGlobal("window", events);
   vi.stubGlobal("screen", { orientation: { angle: 0 } });
   vi.stubGlobal("document", { hidden: false });
+
   const message = ref(""),
     guided = ref(true),
     offset = ref<number>(),
     az = ref(120);
+
   const devices = finderDevices({
     s,
     video: shallowRef(video as unknown as HTMLVideoElement),
@@ -42,20 +47,24 @@ function setup() {
     el: ref(0),
     request: vi.fn(),
   });
+
   function orient(alpha: number | null, fields = {}, type = "deviceorientation") {
     events.dispatchEvent(Object.assign(new Event(type), { alpha, absolute: false, beta: 90, gamma: 0 }, fields));
   }
+
   const heading = () => angles(devices.currentAxes()!.forward).az;
   return { ...devices, media, track, video, s, permission, orient, heading, offset, az, events, guided, message };
 }
 
 describe("Finder devices", () => {
   let f: ReturnType<typeof setup>;
+
   beforeEach(() => {
     vi.useFakeTimers();
     setActivePinia(createPinia());
     f = setup();
   });
+
   afterEach(() => {
     f.s.$dispose();
     vi.clearAllMocks();
@@ -75,6 +84,7 @@ describe("Finder devices", () => {
     expect(f.s.live).toBe(false);
     expect(f.message.value).toMatch(/unavailable/i);
   });
+
   it("stops a late camera grant when Finder was closed during the permission prompt", async () => {
     const pending = f.toggleCamera();
     vi.mocked(onBeforeUnmount).mock.lastCall![0]();
@@ -83,6 +93,7 @@ describe("Finder devices", () => {
     expect(f.video.play).not.toHaveBeenCalled();
     expect(f.requesting.value).toBe(false);
   });
+
   it("restores live time only once the feed plays and responds to device disconnection", async () => {
     await f.toggleCamera();
     expect(f.s.live).toBe(true);
@@ -94,6 +105,7 @@ describe("Finder devices", () => {
     expect(f.video.srcObject).toBeNull();
     expect(f.camera.value).toBe(false);
   });
+
   it("keeps manual controls when motion permission is refused", async () => {
     f.permission.mockResolvedValue("denied");
     await f.toggleSensors();
@@ -102,6 +114,7 @@ describe("Finder devices", () => {
     expect(f.waiting.value).toBe(false);
     expect(f.message.value).toMatch(/motion access unavailable/i);
   });
+
   it("times out invalid readings and removes the orientation listener", async () => {
     await f.toggleSensors();
     f.orient(NaN);
@@ -112,6 +125,7 @@ describe("Finder devices", () => {
     expect(f.waiting.value).toBe(false);
     expect(f.message.value).toContain("No orientation signal");
   });
+
   it("ignores a permission grant after the user cancels Compass", async () => {
     const pending = f.toggleSensors();
     expect(f.status.value).toBe("waiting");

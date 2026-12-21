@@ -5,6 +5,7 @@ const baseURL = url || "http://127.0.0.1:4173/";
 const preview = "npm run preview -- --port 4173 --strictPort";
 
 const viewport = { width: 1360, height: 860 };
+
 const desktop = {
   viewport,
   launchOptions: {

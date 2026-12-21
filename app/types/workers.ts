@@ -22,16 +22,19 @@ export type FrameRequest = {
   place: Place | null;
   generation: number;
 };
+
 export type PropagationRequest =
   FrameRequest | { type: "load"; csv: string } | { type: "targets"; token: number; ids: number[]; trains: boolean };
 
 type WorkerFailure = { type: "error"; message: string };
 export type FrameReply = { type: "frame"; result: Frame; generation: number; arc?: Sample[]; sky?: Sample[] };
+
 export type PropagationReply =
   | FrameReply
   | WorkerFailure
   | { type: "ready"; objects: ObjectInfo[] }
   | { type: "targets"; token: number; rows: RecordEntry[] };
+
 export type PropagationWorker = WorkerPort<PropagationRequest, PropagationReply>;
 
 export type PredictionRequest =
@@ -47,6 +50,7 @@ export type PredictionRequest =
       minimum: number;
       trains: boolean;
     };
+
 export type PredictionReply = { request: number } & (
   | WorkerFailure
   | {
@@ -57,4 +61,5 @@ export type PredictionReply = { request: number } & (
       clusters?: Sighting[];
     }
 );
+
 export type PredictionWorker = WorkerPort<PredictionRequest, PredictionReply>;

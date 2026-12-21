@@ -35,6 +35,7 @@ test("timeline dates, keyboard focus and compact layouts", async ({ page }) => {
   await expect(page.locator(".time-extra")).toHaveCount(0);
   await expect(page.getByLabel("Playback speed")).toHaveValue("1440");
   await tap("Go live");
+
   if (mobile) {
     await page.setViewportSize({ width: 320, height: 660 });
     await expect(button("All satellites")).toBeVisible();
@@ -44,6 +45,7 @@ test("timeline dates, keyboard focus and compact layouts", async ({ page }) => {
     await page.setViewportSize({ width: 820, height: 390 });
     await capture("landscape");
     const client = await page.context().newCDPSession(page);
+
     for (const [left, right] of [
       [47, 0],
       [0, 47],
@@ -54,6 +56,7 @@ test("timeline dates, keyboard focus and compact layouts", async ({ page }) => {
       const rects = await page
         .locator(".actions, .head-tools, .tools, .summary, .immersive, footer")
         .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().toJSON()));
+
       for (const rect of rects) {
         expect(rect.left).toBeGreaterThanOrEqual(left);
         expect(rect.right).toBeLessThanOrEqual(820 - right);
@@ -77,6 +80,7 @@ test("search, save, clear in Ride and restore favorites on reload", async ({ pag
   await tap("Ride");
   await page.waitForFunction(() => window.lastFrame?.count === 1 && window.lastFrame.detail);
   await capture("ride");
+
   if (!mobile) {
     await page.setViewportSize({ width: 1051, height: 600 });
     await tap("Expand timeline");
@@ -85,6 +89,7 @@ test("search, save, clear in Ride and restore favorites on reload", async ({ pag
     await expect(page.locator(".time-extra")).toHaveCount(0);
     await tap("Close panel");
   }
+
   await tap("Toggle favorite");
   await expect(button("Toggle favorite")).toHaveAttribute("aria-pressed", "true");
   await tap("Clear selection");
@@ -126,6 +131,7 @@ test("layer settings and map controls remain usable with an alert", async ({ pag
   await capture("map");
   await page.clock.setFixedTime(new Date("2026-12-24T20:05:00Z"));
   await expect(page.locator(".indicators .warning")).toBeVisible();
+
   if (mobile) {
     const client = await page.context().newCDPSession(page);
     await client.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: 34, left: 0, right: 0 } });
@@ -135,6 +141,7 @@ test("layer settings and map controls remain usable with an alert", async ({ pag
     await reachable(".ride-controls button, .indicators .warning");
     await tap("Map");
   }
+
   await reachable(".map-options button, .indicators .warning");
   await tap("Light");
   await tap("Dark");
@@ -145,6 +152,7 @@ test("layer settings and map controls remain usable with an alert", async ({ pag
 test("switching Radar and Map replaces the active frame and map viewport", async ({ page }) => {
   const { tap, capture, observe } = controls(page);
   await observe();
+
   for (let i = 0; i < (Number(process.env.CYCLES) || 3); i++) {
     await tap("Radar");
     await expect(page.getByRole("img", { name: /^[1-9][\d,]* satellites above the horizon/ })).toBeVisible();

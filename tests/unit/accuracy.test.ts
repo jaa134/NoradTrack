@@ -15,6 +15,7 @@ import { findPasses } from "../fixtures/passes";
 const row = parseCatalog(readFileSync(new URL("../fixtures/denver.csv", import.meta.url), "utf8"))[0]!;
 const denver = { lat: 39.75, lon: -105 };
 const now = Date.parse("2026-12-19T20:05:00Z");
+
 describe("Independent orbital checks", () => {
   // Skyfield 1.55 with the same OMM, wgs84.latlon(39.75,-105) and find_events
   // from 01:00 through 01:20 UTC on Dec 20, 2026 at 10° geometric elevation.
@@ -33,6 +34,7 @@ describe("Independent orbital checks", () => {
     expect(pass.endReason).toBe("shadow");
     expect(sample(row.sat, pass.end.time + 100, place)?.lit).toBe(false);
   });
+
   // JPL Horizons vectors in Skyfield 1.55 tests/test_earth_satellites.py,
   // test_iss_against_horizons, projected with wgs84.geographic_position_of.
   // NoradTrack uses UTC for Earth rotation instead of UT1.
@@ -49,42 +51,50 @@ describe("Independent orbital checks", () => {
     expect(Math.abs(observed.lon - lon)).toBeLessThan(0.003);
     expect(Math.abs(observed.height - height)).toBeLessThan(0.05);
   });
+
   it("uses progressive illumination for a satellite crossing the penumbra", () => {
     const fractions = [0.95, 1, 1.05].map((y) => sunFraction([-2, y, 0], [1, 0, 0]));
     expect(fractions[0]).toBe(0);
     expect(fractions[1]).toBeCloseTo(0.5, 6);
     expect(fractions[2]).toBe(1);
   });
+
   it("detects a grazing pass between coarse samples", () => {
     const a = findPasses(row, denver, now).find((p) => p.visible)!;
     const fine = findPasses(row, denver, a.peak.time - 7500, 15000, a.peak.el - 0.01);
     expect(fine).toHaveLength(1);
     expect(fine[0]!.end.time - fine[0]!.start.time).toBeLessThan(15000);
   });
+
   it("can interrupt a week forecast inside a single satellite search", () => {
     const search = passSearch(row, denver, now, 7 * 24 * hour);
     expect(search.next().done).toBe(false);
     expect(search.return([]).done).toBe(true);
   });
 });
+
 describe("Continuity", () => {
   it("rejects truncated and older snapshots and distinguishes predictions from stale inputs", () => {
     const catalog = Array.from({ length: 2000 }, () => ({ epoch: now }) as ObjectInfo);
     const stamp = catalogStamp(catalog);
     expect(() => catalogStamp(catalog.slice(0, 1100), stamp)).toThrow();
+
     expect(() =>
       catalogStamp(
         catalog.map((o) => ({ ...o, epoch: now - 86400000 })),
         stamp,
       ),
     ).toThrow();
+
     expect(staleOrbit(now, now + hour)).toBe(false);
     expect(staleOrbit(now - 96 * hour, now)).toBe(true);
     expect(distantPreview(now, now + 120 * hour)).toBe(true);
   });
+
   it("resumes the originating view and only reopens the planner when requested", () => {
     setActivePinia(createPinia());
     const s = useTracker();
+
     for (const mode of ["Sky", "Radar"] as const) {
       s.place = null;
       s.changeMode(mode);
@@ -98,6 +108,7 @@ describe("Continuity", () => {
       expect([s.mode, s.panel]).toEqual([mode, "Passes"]);
     }
   });
+
   it("preserves viewing choices and refuses impossible elevations", () => {
     setActivePinia(createPinia());
     const s = useTracker();
@@ -109,12 +120,14 @@ describe("Continuity", () => {
     expect(s.planner.day).toBe("Tue");
     expect(s.planner.tab).toBe("7 days");
   });
+
   it("sends a compact slot mapping for the selected object", () => {
     const f = compactFrame([row, row, row], now, row.info.id, denver, [2]);
     expect(f.points.byteLength).toBe(12);
     expect(f.slots).toEqual([2]);
     expect(f.points[0]).toBeCloseTo(f.detail!.p[0]!, 5);
   });
+
   it("places cluster badges away from controls and each other", () => {
     const xy = placeCluster(
       40,
@@ -128,22 +141,27 @@ describe("Continuity", () => {
     expect(Math.max(xy.x, xy.y)).toBeGreaterThanOrEqual(82);
     expect(Math.hypot(xy.x - 78, xy.y - 40)).toBeGreaterThanOrEqual(35);
   });
+
   it("restores rendering quality after slow motion frames", () => {
     const factor = frameBudget();
     for (let i = 1; i <= 8; i++) factor(i * 48, true);
     expect(factor(432, true)).toBeLessThan(1);
     expect(factor(480, false)).toBe(1);
   });
+
   it("tracks deliberate turns more quickly than small tremors", () => {
     const start = deviceAxes(0, 90, 0, 0);
+
     function fraction(degrees: number) {
       const end = deviceAxes(degrees, 90, 0, 0);
       return start.forward.angleTo(smoothAxes(start, end, 16).forward) / start.forward.angleTo(end.forward);
     }
+
     expect(fraction(1)).toBeLessThan(fraction(5));
     expect(fraction(5)).toBeLessThan(fraction(15));
     expect(fraction(90)).toBeCloseTo(1);
   });
+
   it("smooths compass jitter through north without distorting the camera basis", () => {
     const a = deviceAxes(359, 90, 0, 0),
       b = deviceAxes(1, 90, 0, 0);

@@ -27,21 +27,28 @@
   import { compass } from "./lib/orbit";
   import { useExplorerControls } from "./composables/useExplorerControls";
   import { views } from "./lib/views";
+
   const s = useTracker();
+
   const { clean, collapsed, expanded, closeTimelineOutside, setTimeline, toggleClean, pass, playPause, open, onMode } =
     useExplorerControls(s);
+
   const summary = ref<HTMLElement>();
   const indicators = ref<HTMLElement>();
+
   const selectedName = computed(() =>
     s.selectedInfo ? satelliteName(s.selected, s.selectedInfo.name) : "No selection",
   );
+
   const skyForecast = computed(() => s.mode === "Sky" && s.live && s.place && s.detail && s.detail.el < 0);
   const nextPass = computed(() => (skyForecast.value && s.target && s.target.start.time > s.now ? s.target : null));
+
   const untilPass = computed(() => {
     if (!nextPass.value) return "";
     const mins = Math.ceil((nextPass.value.start.time - s.now) / 60000);
     return mins < 60 ? mins + " min" : Math.floor(mins / 60) + "h " + (mins % 60) + "m";
   });
+
   function openForecast() {
     if (nextPass.value) s.previewPass(nextPass.value);
     else {
@@ -54,6 +61,7 @@
       s.panel = "Passes";
     }
   }
+
   const groupName = computed(
     () =>
       ({
@@ -65,9 +73,11 @@
         none: "Surface only",
       })[s.group],
   );
+
   // Keep the viewport fixed while a touch gesture fades secondary controls.
   const exploring = ref(false);
   let gesture: { id: number; x: number; y: number } | undefined;
+
   function beginExplore(e: PointerEvent) {
     if (
       e.pointerType !== "touch" ||
@@ -79,29 +89,38 @@
       return;
     gesture = { id: e.pointerId, x: e.clientX, y: e.clientY };
   }
+
   function moveExplore(e: PointerEvent) {
     if (gesture?.id === e.pointerId && !exploring.value && Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 9)
       exploring.value = true;
   }
+
   function endExplore() {
     gesture = undefined;
     exploring.value = false;
   }
+
   watch([() => s.mode, () => s.panel, clean], endExplore);
+
   onMounted(() => {
     s.start();
     const params = new URLSearchParams(location.search);
+
     const id = Number(params.get("sat"));
     if (Number.isSafeInteger(id) && id > 0) s.select(id, false);
+
     const mode = params.get("view");
     if (views.some((v) => v[0] === mode)) s.changeMode(mode as Mode);
+
     const t = Date.parse(params.get("at") || "");
     if (Number.isFinite(t)) s.jump(t);
   });
+
   onBeforeUnmount(() => {
     s.stop();
   });
 </script>
+
 <template>
   <main
     :class="{ clean, collapsed, expanded, exploring, 'has-pass': !!pass, opened: !!s.panel }"
@@ -129,6 +148,7 @@
         :key="s.renderVersion"
       />
     </div>
+
     <header v-show="!clean">
       <div class="brand">
         <button
@@ -138,6 +158,7 @@
         >
           <PhSidebar />
         </button>
+
         <img
           src="/orbit.svg"
           width="36"
@@ -147,6 +168,7 @@
         Norad
         <span>Track</span>
       </div>
+
       <nav
         class="glass"
         aria-label="Viewpoint"
@@ -164,6 +186,7 @@
           {{ name }}
         </button>
       </nav>
+
       <div class="head-tools">
         <button
           class="icon glass"
@@ -174,6 +197,7 @@
         >
           <PhMapPin />
         </button>
+
         <button
           class="icon glass"
           aria-label="Layer settings"
@@ -182,6 +206,7 @@
         >
           <PhSlidersHorizontal />
         </button>
+
         <button
           class="icon glass"
           aria-label="About NoradTrack"
@@ -191,12 +216,14 @@
         </button>
       </div>
     </header>
+
     <div
       v-show="!clean"
       class="actions"
       aria-label="Explorer"
     >
       <small class="side-title">Explore</small>
+
       <button
         class="search glass"
         title="Find a satellite"
@@ -207,6 +234,7 @@
         <span>Find a satellite</span>
         <kbd aria-hidden="true">/</kbd>
       </button>
+
       <button
         class="chip glass"
         :title="groupName"
@@ -217,6 +245,7 @@
         <span class="group-name">{{ groupName }}</span>
         <b>{{ s.mask.length.toLocaleString() }}</b>
       </button>
+
       <button
         aria-keyshortcuts="T"
         class="chip glass night-button"
@@ -227,6 +256,7 @@
         <span>Tonight</span>
         <kbd aria-hidden="true">T</kbd>
       </button>
+
       <button
         class="side-only"
         title="Observation point"
@@ -238,6 +268,7 @@
           {{ s.place ? locationLabel(s.place) : "Set location" }}
         </span>
       </button>
+
       <button
         v-if="s.place && s.selected && s.mode !== 'Sky'"
         class="side-only"
@@ -250,6 +281,7 @@
         <span>Finder</span>
         <kbd aria-hidden="true">F</kbd>
       </button>
+
       <button
         class="side-only"
         title="Layers and settings"
@@ -262,6 +294,7 @@
         <kbd aria-hidden="true">L</kbd>
       </button>
     </div>
+
     <div
       v-if="!clean && !s.panel"
       ref="indicators"
@@ -275,12 +308,14 @@
       >
         {{ s.error }} Retry
       </button>
+
       <span
         v-else-if="!s.data"
         role="status"
         class="glass"
         >{{ s.progress }}</span
       >
+
       <button
         v-else-if="s.picking"
         class="glass"
@@ -288,6 +323,7 @@
       >
         Pick a point on the map · Cancel
       </button>
+
       <button
         v-else-if="s.notice"
         class="glass warning"
@@ -295,6 +331,7 @@
       >
         {{ s.notice }} ×
       </button>
+
       <button
         v-else-if="s.cached"
         class="glass warning"
@@ -302,6 +339,7 @@
       >
         Using saved orbits · Retry
       </button>
+
       <button
         v-else-if="s.stale || s.objectStale"
         class="glass warning"
@@ -309,12 +347,14 @@
       >
         {{ s.stale ? "Catalog" : "Selected orbit" }} over {{ catalogLimits.staleDays }} days old
       </button>
+
       <span
         v-else-if="s.distant"
         class="glass"
         >Distant preview · Timing less certain</span
       >
     </div>
+
     <aside
       v-if="s.panel && !clean"
       class="drawer glass"
@@ -323,6 +363,7 @@
     >
       <ControlPanel :key="s.panel" />
     </aside>
+
     <div
       v-if="
         !clean &&
@@ -348,6 +389,7 @@
           <span class="object-text">{{ selectedName }}</span>
           <PhCaretRight size="15" />
         </span>
+
         <small
           v-if="s.focusHint && (s.mode === 'Globe' || s.mode === 'Map')"
           class="where"
@@ -388,6 +430,7 @@
         </small>
         <small v-else>{{ s.data?.id === s.selected ? "Position unavailable" : "Updating…" }}</small>
       </button>
+
       <button
         v-if="s.focusHint && (s.mode === 'Globe' || s.mode === 'Map')"
         class="icon recenter"
@@ -397,6 +440,7 @@
       >
         <PhCrosshair />
       </button>
+
       <button
         class="icon favorite"
         aria-label="Toggle favorite"
@@ -405,6 +449,7 @@
       >
         <PhStar :weight="s.saved.includes(s.selected) ? 'fill' : 'regular'" />
       </button>
+
       <button
         class="icon"
         aria-label="Clear selection"
@@ -413,6 +458,7 @@
       >
         <PhX />
       </button>
+
       <button
         v-if="skyForecast && (nextPass || !s.calculating)"
         class="opportunity-action"
@@ -426,6 +472,7 @@
         <strong>{{ nextPass ? "Preview" : "7 days" }} <PhCaretRight :size="14" /></strong>
       </button>
     </div>
+
     <div
       v-show="!clean && !s.moonFocus && !s.polarFocus"
       v-if="s.mode === 'Globe' || s.mode === 'Map'"
@@ -438,6 +485,7 @@
       >
         <PhPlus />
       </button>
+
       <button
         class="icon"
         aria-label="Zoom out"
@@ -445,6 +493,7 @@
       >
         <PhMinus />
       </button>
+
       <button
         class="icon"
         aria-label="Fit Earth"
@@ -453,6 +502,7 @@
         <PhCrosshair />
       </button>
     </div>
+
     <button
       v-if="s.webgl && !clean && !s.panel && (s.mode === 'Globe' || s.mode === 'Ride')"
       class="cinema-button glass icon"
@@ -462,6 +512,7 @@
     >
       <PhFilmSlate />
     </button>
+
     <button
       v-if="!s.finder"
       class="immersive glass icon"
@@ -470,6 +521,7 @@
     >
       <component :is="clean ? PhArrowsInSimple : PhArrowsOutSimple" />
     </button>
+
     <TimeControls
       :expanded="expanded"
       :clean="clean"

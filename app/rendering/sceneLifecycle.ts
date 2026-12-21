@@ -8,6 +8,7 @@ export function observeContext(canvas: HTMLCanvasElement, s: ReturnType<typeof u
   let lost = false,
     disposed = false,
     recoverTimer = 0;
+
   function onLost(event: Event) {
     event.preventDefault();
     lost = true;
@@ -15,6 +16,7 @@ export function observeContext(canvas: HTMLCanvasElement, s: ReturnType<typeof u
     clearTimeout(recoverTimer);
     recoverTimer = window.setTimeout(recover, recoveryMs);
   }
+
   function recover() {
     if (disposed || !lost) return;
     lost = false;
@@ -22,6 +24,7 @@ export function observeContext(canvas: HTMLCanvasElement, s: ReturnType<typeof u
     if (s.notice === restoring) s.notice = "";
     s.renderVersion++;
   }
+
   canvas.addEventListener("webglcontextlost", onLost);
   canvas.addEventListener("webglcontextrestored", recover);
   return {

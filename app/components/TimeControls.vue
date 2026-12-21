@@ -9,13 +9,17 @@
     PhClockCounterClockwise,
   } from "@phosphor-icons/vue";
   import { useTracker } from "../stores/tracker";
+
   defineProps<{ clean: boolean }>();
   const expanded = defineModel<boolean>("expanded", { required: true });
   const emit = defineEmits<{ toggle: [] }>();
+
   const s = useTracker();
   const popup = ref<HTMLElement>();
+
   function toggleDatePicker(event: MouseEvent) {
     expanded.value = !expanded.value;
+
     if (event.detail === 0) {
       nextTick(() => {
         const buttons = popup.value?.querySelector(".day-buttons");
@@ -25,20 +29,25 @@
       });
     }
   }
+
   function playDay() {
     expanded.value = false;
     s.dayLapse();
   }
+
   function goLive() {
     expanded.value = false;
     s.realtime();
   }
+
   const pass = computed(() => s.passWindow);
+
   const days = Array.from({ length: 8 }, (_, i) => i);
   const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric" });
   const localDay = (time: number) => new Date(time).toDateString();
   const today = computed(() => new Date(s.now).setHours(0, 0, 0, 0));
   const selectedDay = computed(() => localDay(s.time));
+
   const dayOptions = computed(() => {
     const start = new Date(today.value);
     return days.map((offset) => {
@@ -47,6 +56,7 @@
       return { offset, value: localDay(date.getTime()), label: offset ? dayFormat.format(date) : "Today" };
     });
   });
+
   function selectDay(offset: number) {
     const date = new Date(s.now);
     date.setDate(date.getDate() + offset);
@@ -58,11 +68,14 @@
   const offset = computed(() => Math.round((s.time - s.now) / 60000));
   const date = computed(() => new Date(s.time).toLocaleDateString(undefined, { month: "short", day: "numeric" }));
   const zoneFmt = new Intl.DateTimeFormat(undefined, { timeZoneName: "short" });
+
   const clockZone = computed(
     () => zoneFmt.formatToParts(new Date(s.time)).find((e) => e.type === "timeZoneName")?.value,
   );
+
   const marks = computed(() => (pass.value ? passMarks(pass.value) : []));
 </script>
+
 <template>
   <div
     v-if="expanded && !clean && !s.panel"
@@ -81,12 +94,14 @@
         {{ day.label }}
       </button>
     </div>
+
     <div class="time-actions">
       <button @click="s.jump(s.time - 3600000)">−1 h</button>
       <button @click="playDay">Play a day · 60s</button>
       <button @click="s.jump(s.time + 3600000)">+1 h</button>
     </div>
   </div>
+
   <footer
     v-show="!clean"
     class="glass"
@@ -102,6 +117,7 @@
       <span class="status-dot" />
       {{ s.live ? "Live" : "Go live" }}
     </button>
+
     <button
       class="timestamp"
       :aria-expanded="expanded"
@@ -110,6 +126,7 @@
     >
       <span class="sr-only">{{ expanded ? "Collapse timeline" : "Expand timeline" }}</span>
       <strong>{{ s.clockText }}</strong>
+
       <small>
         <span
           v-if="!s.live"
@@ -123,6 +140,7 @@
         />
       </small>
     </button>
+
     <div class="playback">
       <button
         v-if="pass"
@@ -142,6 +160,7 @@
       >
         <PhClockCounterClockwise />
       </button>
+
       <button
         class="play icon"
         :aria-label="s.rate ? 'Pause' : 'Play'"
@@ -152,6 +171,7 @@
           weight="fill"
         />
       </button>
+
       <select
         :value="s.rate || 1"
         aria-label="Playback speed"
@@ -166,6 +186,7 @@
         </option>
       </select>
     </div>
+
     <div
       v-if="pass"
       class="scrub pass-range"
@@ -180,6 +201,7 @@
         :value="s.time"
         @input="s.jump(Number(($event.target as HTMLInputElement).value))"
       />
+
       <div class="ticks">
         <button
           v-for="mark in marks"
@@ -207,6 +229,7 @@
         :value="offset"
         @input="s.jump(s.now + Number(($event.target as HTMLInputElement).value) * 60000)"
       />
+
       <div
         class="ticks"
         :class="{ week: expanded || offset > 1440 }"
@@ -227,6 +250,7 @@
         </template>
       </div>
     </div>
+
     <button
       v-if="pass"
       class="icon return"

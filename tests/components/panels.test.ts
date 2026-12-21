@@ -14,6 +14,7 @@ import { findPasses } from "../fixtures/passes";
 
 enableAutoUnmount(afterEach);
 beforeEach(() => setActivePinia(createPinia()));
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -59,6 +60,7 @@ describe("panels", () => {
 
   it("ignores a location result from a panel that has since closed", async () => {
     let report: PositionCallback | undefined;
+
     vi.stubGlobal("navigator", {
       geolocation: {
         getCurrentPosition: (callback: PositionCallback) => {
@@ -66,6 +68,7 @@ describe("panels", () => {
         },
       },
     });
+
     const s = useTracker();
     s.panel = "Location";
     const wrapper = mount(ObserverPanel);

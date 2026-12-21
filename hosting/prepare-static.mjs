@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync, copyFileSync } from "node:fs";
+
 // Keep Nuxt's entry and its imports. Optional views and workers load when requested.
 const root = ".output/public/";
+
 for (const page of ["index.html", "200.html", "404.html"]) {
   const source = readFileSync(root + page, "utf8");
   const result = source.replace(/<link\b[^>]*>/gi, (tag) =>
@@ -10,4 +12,5 @@ for (const page of ["index.html", "200.html", "404.html"]) {
   );
   writeFileSync(root + page, result);
 }
+
 copyFileSync("hosting/htaccess.txt", root + ".htaccess");

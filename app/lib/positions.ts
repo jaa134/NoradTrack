@@ -6,6 +6,7 @@ export function positionStream() {
   let a: Frame | undefined,
     b: Frame | undefined,
     revision = -1;
+
   return (
     records: RecordEntry[],
     time: number,
@@ -17,6 +18,7 @@ export function positionStream() {
   ) => {
     const step = 3000;
     const start = Math.floor(time / step) * step;
+
     if (revision !== version || a?.time !== start || !b) {
       const rolling = revision === version && b?.time === start;
       const spare = rolling ? a?.points : b?.points;
@@ -24,19 +26,23 @@ export function positionStream() {
       b = frame(records, start + step, 0, null, indices, false, spare);
       revision = version;
     }
+
     const points = new Float32Array(a.points.length),
       velocity = new Float32Array(points.length);
     const phase = (time - start) / step;
+
     for (let i = 0; i < points.length; i += 3) {
       const validA = a.points[i] || a.points[i + 1] || a.points[i + 2];
       const validB = b.points[i] || b.points[i + 1] || b.points[i + 2];
       if (!validA || !validB) continue;
+
       for (let k = i; k < i + 3; k++) {
         const delta = b.points[k]! - a.points[k]!;
         points[k] = a.points[k]! + phase * delta;
         velocity[k] = (delta * 1000) / step;
       }
     }
+
     return {
       time,
       id,

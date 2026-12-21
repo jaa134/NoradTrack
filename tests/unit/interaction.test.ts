@@ -46,23 +46,29 @@ function setup() {
   );
   const pointer = (x: number, y = 120, pointerType = "mouse") =>
     ({ clientX: x, clientY: y, pointerType, isPrimary: true, pointerId: 1 }) as PointerEvent;
+
   function click(x: number, type?: string) {
     const e = pointer(x, 120, type);
     canvas.onpointerdown!(e);
     canvas.onpointerup!(e);
   }
+
   return { s, canvas, aim, recenter, pointer, click, unbind };
 }
+
 describe("scene input", () => {
   let t: ReturnType<typeof setup>;
+
   beforeEach(() => {
     setActivePinia(createPinia());
     t = setup();
   });
+
   afterEach(() => {
     t.unbind();
     t.s.$dispose();
   });
+
   it("chooses the closest visible object, using a larger hit area for a tap", () => {
     t.click(197);
     expect(t.s.panel).toBeNull();
@@ -73,6 +79,7 @@ describe("scene input", () => {
     t.click(210);
     expect(t.s.panel).toBeNull();
   });
+
   it("ignores drags, cancelled gestures and camera tours", () => {
     const { canvas, pointer } = t;
     canvas.onpointerdown!(pointer(110));
@@ -86,6 +93,7 @@ describe("scene input", () => {
     t.click(210);
     expect(t.s.panel).toBeNull();
   });
+
   it("leaves Chase on drag, limits pitch and recenters with Home", () => {
     t.s.changeMode("Ride");
     t.s.lens = "Chase";

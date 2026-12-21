@@ -5,13 +5,16 @@ export function frameBudget() {
     slow = 0,
     fast = 0,
     scale = 1;
+
   return (time: number, moving: boolean) => {
     const elapsed = time - previous;
+
     if (!moving) {
       previous = slow = fast = 0;
       scale = 1;
       return scale;
     }
+
     if (previous && elapsed > 0 && elapsed < 400) {
       if (elapsed > 33) {
         slow++;
@@ -20,15 +23,18 @@ export function frameBudget() {
         fast++;
         slow = 0;
       }
+
       if (slow >= 5) {
         scale = Math.max(0.6, scale - 0.2);
         slow = 0;
       }
+
       if (fast >= 36) {
         scale = Math.min(1, scale + 0.2);
         fast = 0;
       }
     }
+
     previous = time;
     return scale;
   };

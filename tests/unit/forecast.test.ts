@@ -30,17 +30,21 @@ function planner() {
   replace(supply);
   return { ...inputs, ...state, supply, replace, worker: WorkerStub.instances[0]!, scope };
 }
+
 describe("forecast coordination", () => {
   let p: ReturnType<typeof planner>;
+
   beforeEach(() => {
     WorkerStub.install();
     p = planner();
   });
+
   afterEach(() => {
     p.scope.stop();
     p.replace();
     vi.unstubAllGlobals();
   });
+
   it("deduplicates targets, requests trains once and reuses known records for a week", async () => {
     const [ids, trains, send] = p.supply.mock.calls[0]!;
     expect(ids).toContain(12345);
@@ -56,6 +60,7 @@ describe("forecast coordination", () => {
     sendMore([]);
     expect(p.worker.last).toMatchObject({ days: 7, trains: false });
   });
+
   it("ignores stale providers and results after the observer changes", async () => {
     const first = p.supply.mock.calls[0]![2];
     const request = p.worker.last.request;
@@ -70,6 +75,7 @@ describe("forecast coordination", () => {
     p.worker.reply({ type: "passes", request: p.worker.last.request, passes: [] });
     expect(p.calculating.value).toBe(false);
   });
+
   it("cancels work on close and forgets cached passes when the observer is cleared", async () => {
     p.supply.mock.calls[0]![2]([station]);
     const request = p.worker.last.request;
@@ -86,6 +92,7 @@ describe("forecast coordination", () => {
     expect(p.calculating.value).toBe(false);
     expect(p.checking.value).toBe(false);
   });
+
   it("limits Sky to the selected satellite and releases it on deselection", async () => {
     p.supply.mock.calls[0]![2]([station]);
     p.panel.value = null;
@@ -99,6 +106,7 @@ describe("forecast coordination", () => {
     expect(p.worker.last.type).toBe("cancel");
     expect(p.target.value).toBeNull();
   });
+
   it("requests only the selected object in Finder and defers refresh while a search is running", async () => {
     p.supply.mock.calls[0]![2]([station]);
     p.finder.value = true;
@@ -114,6 +122,7 @@ describe("forecast coordination", () => {
     await nextTick();
     expect(p.worker.last.request).toBeGreaterThan(query.request);
   });
+
   it("retries once, dismisses stale progress on failure and recovers on manual retry", () => {
     p.supply.mock.calls[0]![2]([station]);
     p.worker.reply({ type: "passes", request: p.worker.last.request, pending: true, checking: true, passes });
@@ -155,6 +164,7 @@ describe("planner presentation", () => {
     const index = new Map(entries.map((entry, i) => [i, entry]));
     expect(recentLaunches(index).map((group) => group[0]!.info.code)).toEqual(["2026-004A", "2026-003A", "2026-002A"]);
   });
+
   it("rounds up the final second and carries over minutes and hours", () => {
     expect([3600000, 59999, 1, 0, -1000].map(countdown)).toEqual([
       "1h 0m 00s",

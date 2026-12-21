@@ -10,12 +10,15 @@
     PhBroadcast,
   } from "@phosphor-icons/vue";
   import { useTracker } from "../stores/tracker";
+
   const s = useTracker();
 
   const space = computed(() => s.mode === "Globe" || s.mode === "Ride");
   const vibrates = typeof navigator.vibrate === "function";
+
   function focusFamily() {
     const entry = s.catalogue.find((o) => o.name.startsWith("STARLINK"));
+
     if (entry) {
       s.group = "starlink";
       s.select(entry.id);
@@ -23,6 +26,7 @@
     }
   }
 </script>
+
 <template>
   <div class="layer-quick">
     <label
@@ -35,6 +39,7 @@
         type="checkbox"
       />
     </label>
+
     <label
       v-if="space"
       class="row"
@@ -46,12 +51,14 @@
       />
     </label>
   </div>
+
   <LayerGroup
     v-if="space"
     label="Earth"
     :hint="s.style === 'Earth' ? 'Surface, atmosphere and clouds' : 'Atlas surface and lighting'"
   >
     <template #icon><PhGlobeHemisphereWest /></template>
+
     <div class="style-options">
       <button
         v-for="skin in ['Earth', 'Atlas'] as const"
@@ -66,6 +73,7 @@
         {{ skin }}
       </button>
     </div>
+
     <label
       v-if="!s.webgl && s.style === 'Earth' && (s.mode === 'Globe' || s.mode === 'Ride')"
       class="row"
@@ -76,14 +84,17 @@
         type="checkbox"
       />
     </label>
+
     <EarthControls v-if="s.webgl && (s.mode === 'Globe' || s.mode === 'Ride')" />
   </LayerGroup>
+
   <LayerGroup
     v-if="s.mode === 'Map'"
     label="World map"
     hint="Labels, clusters and twilight"
   >
     <template #icon><PhMapTrifold /></template>
+
     <label class="row">
       Geographic labels
       <input
@@ -91,6 +102,7 @@
         type="checkbox"
       />
     </label>
+
     <label class="row">
       Group nearby markers
       <input
@@ -98,6 +110,7 @@
         type="checkbox"
       />
     </label>
+
     <label class="row">
       Day and night
       <input
@@ -105,6 +118,7 @@
         type="checkbox"
       />
     </label>
+
     <label
       v-if="s.showSun"
       class="row"
@@ -115,6 +129,7 @@
         type="checkbox"
       />
     </label>
+
     <label class="row">
       Horizon footprint
       <input
@@ -122,14 +137,17 @@
         type="checkbox"
       />
     </label>
+
     <small> The dashed ring marks the selected satellite’s geometric horizon. Select a cluster to zoom in. </small>
   </LayerGroup>
+
   <LayerGroup
     v-if="s.mode === 'Radar'"
     label="Overhead radar"
     :hint="'Viewing threshold · ' + s.minimum + '°'"
   >
     <template #icon><PhBroadcast /></template>
+
     <label class="row">
       Minimum elevation
       <select v-model.number="s.minimum">
@@ -142,16 +160,19 @@
         </option>
       </select>
     </label>
+
     <small>
       North is up and east is left, as when looking up. The dashed ring is your viewing threshold. Teal marks possible
       sightings, amber marks your selection and blue highlights featured objects and favorites.
     </small>
   </LayerGroup>
+
   <LayerGroup
     label="Satellites"
     :hint="s.mask.length.toLocaleString() + ' in the current group'"
   >
     <template #icon><PhRocketLaunch /></template>
+
     <button
       class="row"
       @click="s.panel = 'Explore'"
@@ -159,6 +180,7 @@
       Satellite groups
       <PhArrowRight />
     </button>
+
     <template v-if="s.mode === 'Map' || (s.mode === 'Globe' && s.webgl)">
       <label class="row">
         Trail color
@@ -168,16 +190,19 @@
           <option>Solid</option>
         </select>
       </label>
+
       <small v-if="s.layers.color === 'Sunlight'">Gold is sunlit. Violet is in Earth’s shadow.</small>
       <small v-if="s.layers.color === 'Altitude'"> Teal below 2,000 km · Blue to 30,000 km · Coral above </small>
     </template>
   </LayerGroup>
+
   <LayerGroup
     v-if="s.mode === 'Globe' && s.webgl"
     label="Orbital overlays"
     hint="Shadow, plane, motion and coverage"
   >
     <template #icon><PhCirclesThree /></template>
+
     <label class="row">
       Earth’s shadow
       <input
@@ -185,9 +210,11 @@
         type="checkbox"
       />
     </label>
+
     <small v-if="s.layers.shadow">
       The inner cone is the umbra. The outer edge marks partial sunlight in the penumbra. Shown out to six Earth radii.
     </small>
+
     <label class="row">
       Inclination and ascending node
       <input
@@ -195,9 +222,11 @@
         type="checkbox"
       />
     </label>
+
     <small v-if="s.layers.plane">
       Pink traces the orbital plane. Blue marks the equator. The node is where the satellite crosses north.
     </small>
+
     <label class="row">
       Velocity vector
       <input
@@ -205,6 +234,7 @@
         type="checkbox"
       />
     </label>
+
     <label class="row">
       Constellation formation
       <input
@@ -212,6 +242,7 @@
         type="checkbox"
       />
     </label>
+
     <small v-if="s.layers.formation">
       {{
         s.companions
@@ -219,6 +250,7 @@
           : "Try a Starlink or GPS satellite to see nearby members."
       }}
     </small>
+
     <button
       v-if="s.layers.formation && !s.selectedInfo?.name.startsWith('STARLINK')"
       class="row"
@@ -227,6 +259,7 @@
       Show Starlink formation
       <PhArrowRight />
     </button>
+
     <label class="row">
       Horizon footprint
       <input
@@ -234,7 +267,9 @@
         type="checkbox"
       />
     </label>
+
     <small v-if="s.footprint">The selected satellite is above the geometric horizon inside the ring.</small>
+
     <label class="row">
       Orbital shell
       <select v-model="s.shells">
@@ -246,17 +281,20 @@
         </option>
       </select>
     </label>
+
     <small v-if="s.shells !== 'Off'">
       Reference altitude ·
       {{ s.shells === "Low" ? "550" : s.shells === "GPS" ? "20,200" : "35,786" }} km
     </small>
   </LayerGroup>
+
   <LayerGroup
     v-if="space || s.mode === 'Sky'"
     label="Environment"
     :hint="s.mode === 'Sky' ? 'Stars and constellation lines' : 'Stars, Moon and cinematic tour'"
   >
     <template #icon><PhMoonStars /></template>
+
     <label
       v-if="s.mode === 'Sky' || (s.webgl && (s.mode === 'Globe' || s.mode === 'Ride'))"
       class="row"
@@ -267,6 +305,7 @@
         type="checkbox"
       />
     </label>
+
     <label
       v-if="s.mode === 'Sky'"
       class="row"
@@ -277,6 +316,7 @@
         type="checkbox"
       />
     </label>
+
     <template v-if="s.webgl && (s.mode === 'Globe' || s.mode === 'Ride')">
       <button
         class="row"
@@ -285,6 +325,7 @@
         {{ s.moonFocus ? "Return to Earth" : "Visit the Moon" }}
         <PhArrowRight />
       </button>
+
       <button
         class="row"
         @click="s.startTour"
@@ -292,6 +333,7 @@
         Cinematic tour
         <PhArrowRight />
       </button>
+
       <label
         v-if="s.mode === 'Globe'"
         class="row"
@@ -304,11 +346,13 @@
       </label>
     </template>
   </LayerGroup>
+
   <LayerGroup
     label="Performance"
     :hint="s.power ? 'Battery saver on' : 'Graphics and battery usage'"
   >
     <template #icon><PhGauge /></template>
+
     <label class="row">
       Battery saver
       <input
@@ -316,7 +360,9 @@
         type="checkbox"
       />
     </label>
+
     <small>Uses lighter graphics and fewer orbit updates.</small>
+
     <label
       v-if="vibrates"
       class="row"

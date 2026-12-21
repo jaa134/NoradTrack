@@ -34,6 +34,7 @@
       />
       Keyboard shortcuts
     </h3>
+
     <dl
       class="view-keys"
       aria-label="Switch views"
@@ -48,6 +49,7 @@
         </dd>
       </div>
     </dl>
+
     <dl class="action-keys">
       <div
         v-for="[key, label, icon, hint] in actions"
@@ -62,6 +64,7 @@
           {{ label }}
           <small v-if="hint">· {{ hint }}</small>
         </dt>
+
         <dd>
           <kbd>{{ key }}</kbd>
         </dd>
@@ -77,16 +80,20 @@
     gap: 8px;
     margin: 0 0 12px;
   }
+
   h3 svg {
     color: var(--accent);
   }
+
   dl {
     padding: 0;
     gap: 0;
   }
+
   dt {
     color: var(--fg);
   }
+
   kbd {
     display: inline-grid;
     place-items: center;
@@ -101,6 +108,7 @@
     font-family: inherit;
     font-weight: 600;
   }
+
   .view-keys {
     grid-template-columns: repeat(5, minmax(0, 1fr));
     align-items: stretch;
@@ -110,6 +118,7 @@
     padding: 11px 4px 9px;
     margin-bottom: 6px;
   }
+
   .view-keys div {
     display: flex;
     flex-direction: column-reverse;
@@ -117,15 +126,18 @@
     gap: 6px;
     font-size: 12px;
   }
+
   .action-keys {
     grid-template-columns: minmax(0, 1fr);
   }
+
   .action-keys div,
   .action-keys dt {
     display: flex;
     align-items: center;
     gap: 9px;
   }
+
   .action-keys div {
     justify-content: space-between;
     min-height: 39px;
@@ -133,6 +145,7 @@
     border-bottom: 1px solid var(--edge);
     font-size: 13px;
   }
+
   .action-keys svg {
     color: var(--muted);
   }

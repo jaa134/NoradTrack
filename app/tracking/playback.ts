@@ -1,6 +1,7 @@
 import { preciseClock } from "../lib/display";
 import { computed, ref, type Ref } from "vue";
 import type { Pass } from "../lib/orbit";
+
 export function playback(
   passWindow: Ref<Pass | null>,
   post: () => void,
@@ -9,6 +10,7 @@ export function playback(
 ) {
   let lastTick = 0,
     stopAt = 0;
+
   function dayLapse() {
     passWindow.value = null;
     jump(time.value, 1440);
@@ -20,6 +22,7 @@ export function playback(
     time = ref(Date.now()),
     now = ref(time.value);
   const clockText = computed(() => preciseClock(time.value));
+
   function jump(t: number, speed = 0) {
     stopAt = 0;
     const active = passWindow.value;
@@ -30,10 +33,12 @@ export function playback(
     lastTick = Date.now();
     post();
   }
+
   function playPass() {
     const p = passWindow.value;
     if (p) jump(p.start.time, Math.min(300, Math.max(1, Math.round((p.end.time - p.start.time) / 15000))));
   }
+
   function realtime() {
     passWindow.value = null;
     stopAt = 0;
@@ -43,21 +48,26 @@ export function playback(
     lastTick = time.value;
     post();
   }
+
   function run() {
     const t = Date.now();
     now.value = t;
+
     if (!document.hidden) {
       if (live.value) time.value = t;
       else if (rate.value) {
         time.value += (t - lastTick) * rate.value;
         if (stopAt && time.value >= stopAt) jump(stopAt);
         const p = passWindow.value;
+
         if (p && ((rate.value > 0 && time.value >= p.end.time) || (rate.value < 0 && time.value <= p.start.time))) {
           jump(rate.value > 0 ? p.end.time : p.start.time);
         }
       }
+
       if (Math.abs(time.value - lastSent()) >= cadence()) post();
     }
+
     lastTick = t;
   }
 

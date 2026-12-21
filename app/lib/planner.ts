@@ -13,35 +13,43 @@ import {
 import { hour } from "./passes";
 
 export type Sighting = Pass & { train?: number[] };
+
 export function solarHeight(place: Place, time: number) {
   return Math.asin(Math.max(-1, Math.min(1, dot(normal(place), sunAt(time))))) / rad;
 }
+
 // Find the current or next continuous interval of civil darkness in the next day.
 // This works across date boundaries and in continuous daylight or darkness.
 export function nightWindow(place: Place, now: number) {
   const dark = (t: number) => solarHeight(place, t) <= -6;
   let start: number | null = dark(now) ? now : null;
   const tick = 5 * 60000;
+
   for (let t = now + tick; t <= now + 24 * hour; t += tick) {
     if (dark(t) === (start !== null)) continue;
     let a = t - tick,
       b = t;
+
     while (b - a > 1000) {
       const mid = Math.round((a + b) / 2);
       if (dark(mid) === (start !== null)) a = mid;
       else b = mid;
     }
+
     if (start === null) start = b;
     else return { start, end: b };
   }
+
   return start === null ? null : { start, end: now + 24 * hour };
 }
+
 export function assess(p: Sighting, place: Place) {
   const { peak } = p;
   const n = observerPosition(place);
   const observer = peak.p.map((v, i) => n[i]! - v) as XYZ;
   const sun = sunAt(peak.time);
   const cos = Math.min(1, Math.max(-1, dot(observer, sun) / Math.hypot(...observer)));
+
   // Relative brightness under a diffuse reflection model.
   const alpha = Math.acos(cos);
   const phase = (sunFraction(peak.p, sun) * (Math.sin(alpha) + (Math.PI - alpha) * cos)) / Math.PI;
@@ -64,12 +72,16 @@ export function assess(p: Sighting, place: Place) {
   const light = magnitude < 1 ? "Bright" : magnitude < 4 ? "Moderate" : "Faint";
   return { light, score, magnitude };
 }
+
 const gap = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+
 export function trains(passes: Pass[]) {
   const sorted = passes.filter((p) => p.visible).sort((a, b) => a.peak.time - b.peak.time);
   const found: Sighting[] = [];
+
   for (let i = 0; i < sorted.length;) {
     const group = [sorted[i++]!];
+
     while (i < sorted.length) {
       const a = group.at(-1)!,
         b = sorted[i]!;
@@ -84,12 +96,16 @@ export function trains(passes: Pass[]) {
       group.push(b);
       i++;
     }
+
     if (group.length >= 3) found.push({ ...group[0]!, train: group.map((p) => p.id) });
   }
+
   return found;
 }
+
 export function recentLaunches(index: Map<number, RecordEntry>) {
   const groups = new Map<string, RecordEntry[]>();
+
   for (const entry of index.values()) {
     if (!entry.info.name.startsWith("STARLINK")) continue;
     const key = entry.info.code.match(/^\d{4}-\d{3}/)?.[0];
@@ -97,6 +113,7 @@ export function recentLaunches(index: Map<number, RecordEntry>) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(entry);
   }
+
   return Array.from(groups.keys())
     .sort()
     .reverse()
@@ -104,6 +121,7 @@ export function recentLaunches(index: Map<number, RecordEntry>) {
     .slice(0, 3)
     .map((k) => groups.get(k)!);
 }
+
 export function countdown(ms: number) {
   if (ms <= 0) return "In progress";
   const sec = Math.ceil(ms / 1000),
@@ -111,6 +129,7 @@ export function countdown(ms: number) {
     m = Math.floor(sec / 60) % 60;
   return (h ? h + "h " : "") + m + "m " + String(sec % 60).padStart(2, "0") + "s";
 }
+
 export function calendarFile(p: Pass, name: string, now: number) {
   const stamp = (t: number) =>
     new Date(t)
@@ -118,6 +137,7 @@ export function calendarFile(p: Pass, name: string, now: number) {
       .replace(/[-:]/g, "")
       .replace(/\.\d{3}/, "");
   const safe = name.replace(/[\r\n,;\\]/g, " ").slice(0, 42);
+
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",

@@ -6,7 +6,9 @@
   import { useSightings } from "../composables/useSightings";
   import { compass } from "../lib/orbit";
   import { endLabel, assess, calendarFile, countdown, type Sighting } from "../lib/planner";
+
   const s = useTracker();
+
   const {
     tab,
     single,
@@ -25,17 +27,21 @@
     next,
     pick,
   } = useSightings(s);
+
   const name = (p: Sighting) =>
     p.train ? "Starlink train · " + p.train.length : satelliteName(p.id, s.byID.get(p.id)?.name);
+
   function preview(p: Sighting) {
     if (!s.mask.some((i) => s.catalogue[i]?.id === p.id)) s.group = "all";
     s.previewPass(p);
   }
+
   function guide(p: Sighting) {
     s.select(p.id, false);
     s.realtime();
     s.openFinder(p);
   }
+
   function remind(p: Sighting) {
     const link = document.createElement("a");
     const url = URL.createObjectURL(
@@ -46,15 +52,18 @@
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
+
   function duration(p: Sighting) {
     const t = Math.round((p.end.time - p.start.time) / 1000);
     return Math.floor(t / 60) + "m " + (t % 60) + "s";
   }
+
   const card = ref<HTMLElement>();
   const axis = ref<HTMLElement>();
   const choices = ref<HTMLElement>();
   const width = ref(280);
   const openGroup = ref<number | null>(null);
+
   watch(axis, (el, _, cleanup) => {
     openGroup.value = null;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -64,11 +73,13 @@
     observer.observe(el);
     cleanup(() => observer.disconnect());
   });
+
   const groups = computed(() => {
     const interval = night.value;
     if (!interval) return [];
     const result: { center: number; passes: Sighting[] }[] = [];
     const ordered = ranked.value.map(({ p }) => p).sort((a, b) => a.peak.time - b.peak.time);
+
     for (const p of ordered) {
       const x = (width.value * (p.peak.time - interval.start)) / (interval.end - interval.start);
       const center = Math.max(22, Math.min(width.value - 22, x));
@@ -76,17 +87,22 @@
       if (prev && center - prev.center < 44) prev.passes.push(p);
       else result.push({ center, passes: [p] });
     }
+
     return result;
   });
+
   const expanded = computed(() =>
     groups.value.find((g) => g.passes.length > 1 && g.passes[0]?.peak.time === openGroup.value),
   );
+
   function selectGroup(passes: Sighting[]) {
     const first = passes[0]!;
     if (passes.length === 1) void selectMember(first);
     else openGroup.value = openGroup.value === first.peak.time ? null : first.peak.time;
   }
+
   watch(choices, (list) => list?.firstElementChild?.scrollIntoView({ block: "nearest" }));
+
   async function selectMember(p: Sighting) {
     active.value = p;
     openGroup.value = null;
@@ -95,6 +111,7 @@
     card.value?.scrollIntoView({ block: "nearest" });
   }
 </script>
+
 <template>
   <button
     ref="site"
@@ -106,6 +123,7 @@
     <span v-if="s.place?.elevation">· {{ s.place.elevation }} m</span>
     <PhArrowRight />
   </button>
+
   <div class="tonight-tabs">
     <button
       v-for="t in ['Tonight', 'Next 24 hours', '7 days'] as const"
@@ -116,6 +134,7 @@
       {{ t }}
     </button>
   </div>
+
   <label class="row">
     Minimum elevation
     <select
@@ -131,18 +150,21 @@
       </option>
     </select>
   </label>
+
   <p
     v-if="s.cached"
     class="warning"
   >
     Using the last saved catalog.
   </p>
+
   <p
     v-if="s.stale"
     class="warning"
   >
     Orbit data may be outdated. Times are approximate.
   </p>
+
   <PanelStatus
     v-if="s.predictionError"
     message="Could not calculate passes."
@@ -158,6 +180,7 @@
       <span>Next · {{ name(next) }}</span>
       <b>{{ countdown(next.start.time - sec) }}</b>
     </button>
+
     <div
       v-if="pick"
       ref="card"
@@ -169,6 +192,7 @@
       </small>
       <strong>{{ name(pick.p) }}</strong>
       <div>{{ clock(pick.p.start.time) }} – {{ clock(pick.p.end.time) }} · {{ duration(pick.p) }}</div>
+
       <div class="bearing-line">
         <div>
           {{ compass(pick.p.start.az) }}
@@ -185,7 +209,9 @@
           <small>End</small>
         </div>
       </div>
+
       <div class="brightness">{{ pick.light }} · est. magnitude {{ mag(pick.p) }}</div>
+
       <small
         v-if="old(pick.p)"
         class="warning"
@@ -198,8 +224,10 @@
       >
         Faint target · may need binoculars in a dark sky.
       </small>
+
       <small>{{ endLabel(pick.p) }} · {{ clock(pick.p.end.time) }}</small>
       <small v-if="pick.p.train">Possible group. Times and preview follow the first satellite.</small>
+
       <div class="tour-actions">
         <button
           class="primary"
@@ -208,6 +236,7 @@
           <PhPlay weight="fill" />
           Preview
         </button>
+
         <button
           title="Open live finder"
           aria-label="Find in live finder"
@@ -216,6 +245,7 @@
           <PhCrosshair />
           Find
         </button>
+
         <button
           v-if="pick.p.start.time > s.now"
           title="Save calendar reminder"
@@ -226,16 +256,19 @@
         </button>
       </div>
     </div>
+
     <p v-if="!night">No civil darkness here in the next 24 hours. Try the full pass list.</p>
     <p v-else-if="!pick && !s.calculating">
       No matching sightings for this night. Try the full pass list or add a favorite.
     </p>
+
     <PanelStatus
       v-if="s.calculating"
       compact
       class="train-status"
       :message="s.checking ? 'Checking recent Starlink groups…' : 'Calculating passes…'"
     />
+
     <template v-if="night && ranked.length">
       <div
         ref="axis"
@@ -261,11 +294,13 @@
           ></i>
         </button>
       </div>
+
       <div class="ticks">
         <span>{{ clock(night.start) }}</span>
         <span>Night · device time</span>
         <span>{{ clock(night.end) }}</span>
       </div>
+
       <div
         v-if="expanded"
         ref="choices"
@@ -281,7 +316,9 @@
           <span>{{ clock(p.peak.time) }} · {{ Math.round(p.peak.el) }}°</span>
         </button>
       </div>
+
       <h3>Ranked sightings · {{ ranked.length }}</h3>
+
       <button
         v-for="{ p, light } in ranked"
         :key="p.id + '-' + p.start.time"
@@ -299,25 +336,30 @@
         <small>{{ duration(p) }} · {{ light }} estimate</small>
       </button>
     </template>
+
     <small
       v-if="!s.calculating && !ranked.some((a) => a.p.train)"
       class="train-status"
     >
       No likely Starlink train found for this night.
     </small>
+
     <p>
       Times use your device clock. Rankings weigh height in the sky, duration, darkness and estimated brightness. Tap a
       marker to inspect a sighting or a number to choose among nearby times. The calendar button saves a 10-minute
       reminder.
     </p>
+
     <details>
       <summary>What counts as a sighting?</summary>
+
       <p>
         Selected, saved and featured objects in low orbit must be sunlit and at least {{ s.minimum }}° up with the Sun
         at least 6° below your horizon. Brightness is a rough comparison using distance, phase and assumed size. Lower
         magnitude means brighter. Partial shadow dims the estimate. Generic satellites share a reference brightness, so
         estimates may be off by several magnitudes. Weather, reflections and obstructions can change visibility.
       </p>
+
       <p>
         Three recent cataloged Starlink launches are checked for groups of at least three satellites crossing along
         similar paths within 45 seconds of each other. Trains are candidates and may have dispersed.
@@ -332,6 +374,7 @@
         type="checkbox"
       />
     </label>
+
     <label
       v-if="s.selectedInfo"
       class="row"
@@ -342,6 +385,7 @@
         type="checkbox"
       />
     </label>
+
     <label
       v-if="s.days === 7"
       class="row"
@@ -352,6 +396,7 @@
         aria-label="Forecast day"
       >
         <option value="">All days</option>
+
         <option
           v-for="d in dates"
           :key="d"
@@ -361,6 +406,7 @@
         </option>
       </select>
     </label>
+
     <p class="forecast-note">Selected, saved and featured satellites · Device time</p>
     <small v-if="s.days === 7">
       Lower magnitudes are brighter. These are rough estimates. Later times are less certain. Check again before you go
@@ -375,6 +421,7 @@
       v-else-if="!upcoming.length"
       message="No matching passes. Change the filter or add favorites."
     />
+
     <article
       v-for="p in upcoming"
       :key="p.id + '-' + p.start.time"
@@ -393,6 +440,7 @@
           {{ compass(p.start.az) }} → {{ compass(p.peak.az) }} {{ Math.round(p.peak.el) }}° at
           {{ clock(p.peak.time) }} → {{ compass(p.end.az) }}
         </small>
+
         <small>
           {{
             p.visible
@@ -402,6 +450,7 @@
           {{ old(p) ? " · Older orbit" : "" }}
         </small>
       </button>
+
       <div
         v-if="p.visible"
         class="forecast-actions"
@@ -410,6 +459,7 @@
           <PhCrosshair />
           Find
         </button>
+
         <button
           v-if="p.start.time > s.now"
           @click="remind(p)"

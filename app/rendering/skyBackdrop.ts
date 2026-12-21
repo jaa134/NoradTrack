@@ -4,6 +4,7 @@ import { frameSky, overheadPoint } from "../lib/horizon";
 import { narrowWidth, shortHeight } from "./viewport";
 
 const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+
 type SkyViewport = {
   center: number;
   bearing: number;
@@ -25,6 +26,7 @@ export function skyBackdrop(
   const stacked = compact ? w <= 490 : w <= narrowWidth;
   const header = stacked ? controlsBottom + 24 : compact ? 124 : 174;
   const top = controlsBottom ? Math.min(header, h * 0.43) : 36;
+
   // In a stacked layout the compass sits between the horizon and the card.
   // The card's offset includes the safe area, timeline height and any wrapped text.
   const compassOffset = 38;
@@ -32,7 +34,9 @@ export function skyBackdrop(
   const horizon = controlsBottom ? lowerEdge - 18 - compassOffset : h - 70;
   const base = Math.max(top + 44, horizon);
   const space = base - top;
+
   const scaleLabels: [number, number][] = [];
+
   const labels = (
     text: string,
     x: number,
@@ -47,25 +51,30 @@ export function skyBackdrop(
     ctx.fillStyle = color;
     ctx.fillText(text, x, y);
   };
+
   function circle(x: number, y: number, r: number, color: string) {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fillStyle = color;
     ctx.fill();
   }
+
   function stroke(color: string, width = 1) {
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.stroke();
   }
+
   const { span, x, y } = frameSky(w, h, center, top, base);
   const r = Math.min(w * 0.385, compact || stacked ? space / 2 - 8 : (space + 12) * 0.47);
   const middle = top + space / 2;
+
   const point = (az: number, el: number): [number, number] => {
     if (!chart) return [x(az), y(el)];
     const [a, b] = overheadPoint(az, el, bearing, r);
     return [w / 2 + a, middle + b];
   };
+
   if (chart) {
     const bg = ctx.createRadialGradient(w / 2, middle, 0, w / 2, middle, r);
     bg.addColorStop(0, "#060f1f");
@@ -75,11 +84,13 @@ export function skyBackdrop(
     ctx.beginPath();
     ctx.arc(w / 2, middle, r, 0, Math.PI * 2);
     ctx.fill();
+
     for (const el of [0, 30, 60]) {
       ctx.beginPath();
       ctx.arc(w / 2, middle, r * (1 - el / 90), 0, Math.PI * 2);
       stroke(el ? "#ffffff2e" : "#7e9fba");
     }
+
     for (let i = 0; i < 8; i++) {
       ctx.beginPath();
       ctx.moveTo(w / 2, middle);
@@ -87,6 +98,7 @@ export function skyBackdrop(
       stroke("#ffffff20");
       labels(dirs[i]!, ...point(i * 45, (-90 * 18) / r), i % 2 ? "#a8c1d2" : "#e4f7ff");
     }
+
     if (r > 88)
       for (const el of [30, 60, 90]) labels(el + "°", w / 2 + 14, middle - r * (1 - el / 90) - 9, "#a1b9cf", 11);
   } else {
@@ -96,10 +108,12 @@ export function skyBackdrop(
     const gradient = ctx.createLinearGradient(0, 0, 0, base + 6);
     gradient.addColorStop(0, "#030916");
     gradient.addColorStop(0.44, "rgb(10," + (23 + daylight * 42) + "," + (43 + daylight * 69) + ")");
+
     gradient.addColorStop(
       0.76,
       "rgb(" + (20 + daylight * 30) + "," + (47 + daylight * 69) + "," + (77 + daylight * 91) + ")",
     );
+
     gradient.addColorStop(
       0.92,
       "rgb(" +
@@ -110,6 +124,7 @@ export function skyBackdrop(
         (117 + daylight * 65) +
         ")",
     );
+
     gradient.addColorStop(
       1,
       "rgb(" +
@@ -120,6 +135,7 @@ export function skyBackdrop(
         (149 + daylight * 56 - dusk * 24) +
         ")",
     );
+
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, w, h);
     // In landscape the card covers the left edge. Leave room for the fullscreen button on the right.
@@ -130,6 +146,7 @@ export function skyBackdrop(
       : sidebar
         ? explorer.offsetLeft + explorer.offsetWidth + 12
         : 13;
+
     for (const el of [15, 30, 45, 60, 75, 90]) {
       if (space < 245 && el % 30) continue;
       const row = y(el);
@@ -140,10 +157,12 @@ export function skyBackdrop(
       labels(el + "°", scaleX, row, "#c2daea", 11, "left");
       scaleLabels.push([scaleX + 10, row]);
     }
+
     // Periodic profiles keep the illustrative horizon continuous across north.
     for (let layer = 0; layer < 3; layer++) {
       ctx.beginPath();
       ctx.moveTo(-1, h);
+
       for (let px = -1; px < w + 3; px += 2) {
         const a = (center + (px / w - 0.5) * span) * rad + layer * 19;
         const hill =
@@ -154,16 +173,19 @@ export function skyBackdrop(
           0.7 * Math.cos(431 * a);
         ctx.lineTo(px, base + layer * 9 - 4 + hill * Math.min(space / 300, 1.5));
       }
+
       ctx.lineTo(w + 1, h);
       ctx.closePath();
       ctx.fillStyle = ["#243852", "#13253a", "#071323"][layer]!;
       ctx.fill();
     }
+
     const dark = ctx.createLinearGradient(0, base, 0, h);
     dark.addColorStop(0, "rgba(3,10,19,0)");
     dark.addColorStop(0.92, "#030916");
     ctx.fillStyle = dark;
     ctx.fillRect(0, base, w, h - base);
+
     for (let az = 0; az < 360; az += 5) {
       const px = x(az);
       if (px < 10 || px > w - 10) continue;

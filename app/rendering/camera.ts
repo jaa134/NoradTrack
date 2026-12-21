@@ -4,19 +4,25 @@ import { R, rad } from "../lib/orbit";
 
 export type Lens = "Ahead" | "Down" | "Chase";
 export type Pose = { eye: Vector3; rotation: Quaternion; fov: number };
+
 const center = new Vector3(),
   north = new Vector3(0, 1, 0);
+
 const axes = (eye: Vector3, aim: Vector3, up: Vector3) =>
   new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(eye, aim, up));
+
 const small = new Vector3(1, 0, 0);
+
 export function globePose(eye: Vector3): Pose {
   return { eye: eye.clone(), rotation: axes(eye, center, north), fov: 42 };
 }
+
 export function orbitPose(pt: Sample, lens: Lens, yaw = 0, pitch = 0, elapsed = 0) {
   // A short extrapolation between worker updates. The supplied velocity is inertial
   // in Earth-fixed axes, so turn the position back by the Earth's rotation.
   const eye = new Vector3(...pt.p),
     v = new Vector3(...pt.forward);
+
   // Hold the gravitational coefficient fixed over the short interval. This
   // includes curvature even at 300× playback, where a tick spans 36 seconds.
   if (elapsed) {
@@ -25,32 +31,39 @@ export function orbitPose(pt: Sample, lens: Lens, yaw = 0, pitch = 0, elapsed = 
     const cos = Math.cos(dt * omega),
       sin = Math.sin(dt * omega);
     const start = eye.clone();
+
     eye
       .multiplyScalar(cos)
       .addScaledVector(v, sin / (omega * R))
       .applyAxisAngle(north, -7.292115e-5 * dt);
+
     v.multiplyScalar(cos)
       .addScaledVector(start, -sin * omega * R)
       .applyAxisAngle(north, -7.292115e-5 * dt);
   }
+
   const radius = eye.length();
   const up = eye.clone().normalize();
   const forward = v.addScaledVector(up, -v.dot(up)).normalize();
   const vehicle = axes(center, forward, up);
+
   const hull = eye.clone();
   const tilt = Math.min(Math.PI / 2, Math.acos(Math.min(1, 1 / radius)) + 0.135);
   if (lens === "Chase") yaw += 24;
+
   const rotation = vehicle.clone();
   rotation.multiply(new Quaternion().setFromAxisAngle(north, -yaw * rad));
   rotation.multiply(new Quaternion().setFromAxisAngle(small, (lens === "Down" ? -Math.PI / 2 : -tilt) + pitch * rad));
   if (lens === "Chase") eye.addScaledVector(new Vector3(0, 0, 1).applyQuaternion(rotation), 0.00024);
   return { eye, rotation, fov: lens === "Down" ? 64 : 55, hull, vehicle };
 }
+
 // Transport each endpoint's orientation into the moving local frame. The
 // interpolated eye follows a great circle even for targets on opposite sides.
 export function moveCamera(a: Pose, b: Pose, fraction: number): Pose {
   if (fraction <= 0) return a;
   if (fraction >= 1) return b;
+
   const t = MathUtils.smootherstep(fraction, 0, 1);
   const radial = a.eye.clone().normalize(),
     dest = b.eye.clone().normalize();
@@ -58,6 +71,7 @@ export function moveCamera(a: Pose, b: Pose, fraction: number): Pose {
   const turn = new Quaternion().slerp(arc, t);
   const orientation = arc.clone().invert().multiply(b.rotation);
   const rotation = turn.clone().multiply(a.rotation.clone().slerp(orientation, t));
+
   const r0 = a.eye.length(),
     r1 = b.eye.length();
   const distance = Math.exp(MathUtils.lerp(Math.log(r0), Math.log(r1), t));

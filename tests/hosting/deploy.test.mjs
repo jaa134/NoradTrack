@@ -19,10 +19,12 @@ function write(path, body) {
 function checkout(t, liveCatalog) {
   const dir = mkdtempSync(join(tmpdir(), "noradtrack-release-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
+
   const remote = join(dir, "remote.git");
   const cwd = join(dir, "source");
   const release = join(cwd, ".output/public");
   const output = join(dir, "outputs");
+
   const env = {
     PATH: process.env.PATH,
     HOME: dir,
@@ -33,14 +35,17 @@ function checkout(t, liveCatalog) {
     GITHUB_OUTPUT: output,
     LIVE_CATALOG_URL: liveCatalog ? pathToFileURL(liveCatalog).href : "",
   };
+
   const git = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
   mkdirSync(cwd);
   git("init", "-q", "--bare", "-b", "main", remote);
   git("init", "-q", "-b", "main");
   git("remote", "add", "origin", "file://" + remote);
+
   cpSync("hosting", join(cwd, "hosting"), { recursive: true });
   write(join(cwd, ".gitignore"), ".output/\n");
   write(join(cwd, "package.json"), "{}");
+
   const html = '<script src="/_nuxt/main.js"></script><link href="/_nuxt/main.css">buildId:"build1"';
   const files = {
     ".htaccess": rules,
@@ -49,6 +54,7 @@ function checkout(t, liveCatalog) {
     "200.html": html,
     "orbit.svg": "mark",
     "favicon.svg": "tab icon",
+
     "favicon.ico": "legacy tab icon",
     "icons/favicon-16x16.png": "small tab icon",
     "icons/favicon-32x32.png": "large tab icon",
@@ -58,6 +64,7 @@ function checkout(t, liveCatalog) {
     "icons/icon-maskable-512.png": "maskable app icon",
     "site.webmanifest": "manifest",
     "social-card.jpg": "link preview",
+
     "data/active.csv": header + "starter\n".repeat(1000),
     "_nuxt/builds/latest.json": '{"id":"build1"}',
     "_nuxt/main.js": "console.log(1)",
@@ -66,13 +73,16 @@ function checkout(t, liveCatalog) {
     "_nuxt/predict-test.js": "forecast",
     "textures/earth-1024.webp": "imagery",
   };
+
   for (const [file, body] of Object.entries(files)) {
     write(join(release, file), body);
     if (file.startsWith("data/") || file.startsWith("textures/")) write(join(cwd, "public", file), body);
   }
+
   git("add", ".");
   git("commit", "-qm", "Source");
   git("push", "-q", "origin", "HEAD:main");
+
   const publish = (sha = git("rev-parse", "HEAD")) => {
     rmSync(output, { force: true });
     return spawnSync("bash", ["hosting/publish-production.sh"], {
@@ -82,6 +92,7 @@ function checkout(t, liveCatalog) {
       timeout: 15000,
     });
   };
+
   const production = (...args) => git("--git-dir", remote, ...args, "production");
   return { git, publish, production, files, release, output, remote };
 }
@@ -126,6 +137,7 @@ test("a deployment carries forward newer validated orbits between scheduled upda
   const records = Array.from({ length: 1200 }, (_, i) => row.replace("48274", String(100000 + i)));
   const seed = [columns, ...records].join("\n");
   const updated = seed.replaceAll("2026-12-19", "2026-12-20");
+
   const deploy = (expected) => {
     // Each CI run starts from a fresh artifact containing the old bundled CSV.
     write(join(release, "data/active.csv"), seed);
@@ -134,9 +146,11 @@ test("a deployment carries forward newer validated orbits between scheduled upda
     const published = git("--git-dir", remote, "show", "production:data/active.csv");
     assert.ok(published === expected, result.stdout + result.stderr);
   };
+
   write(live, updated);
   deploy(seed); // No site is connected on first publication.
   deploy(updated);
+
   for (const candidate of [
     updated.replaceAll("T06:", "T05:"),
     updated.replaceAll("2026-12-20", "2026-12-21").split("\n").slice(0, 1001).join("\n"),
@@ -147,6 +161,7 @@ test("a deployment carries forward newer validated orbits between scheduled upda
     write(live, candidate);
     deploy(updated);
   }
+
   rmSync(live);
   deploy(updated);
 });
@@ -174,16 +189,19 @@ test("server secrets, altered rules, symlinks and incomplete releases fail befor
   const { publish, release, production } = checkout(t);
   assert.equal(publish().status, 0);
   const first = production("rev-parse");
+
   for (const file of [".env", "_nuxt/.hidden/file.js", "update-catalog.php", ".htaccess", "icons/unlisted.png"]) {
     write(join(release, file), "unapproved");
     assert.notEqual(publish().status, 0);
     rmSync(join(release, file.startsWith("_nuxt/") ? "_nuxt/.hidden" : file), { recursive: true });
   }
+
   write(join(release, ".htaccess"), rules);
   const link = join(release, "textures/linked.webp");
   symlinkSync("earth-1024.webp", link);
   assert.notEqual(publish().status, 0);
   rmSync(link);
+
   for (const file of [
     "data/active.csv",
     "site.webmanifest",
@@ -200,5 +218,6 @@ test("server secrets, altered rules, symlinks and incomplete releases fail befor
     assert.notEqual(publish().status, 0);
     write(path, original);
   }
+
   assert.equal(production("rev-parse"), first);
 });

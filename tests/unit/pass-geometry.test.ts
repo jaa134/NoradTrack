@@ -14,8 +14,10 @@ import { findPasses, nextRise } from "../fixtures/passes";
 
 const records = parseCatalog(readFileSync(new URL("../fixtures/denver.csv", import.meta.url), "utf8"));
 const station = records[0]!;
+
 const id = station.info.id,
   place = { lat: 39.75, lon: -105 };
+
 const now = Date.parse("2026-12-19T20:05:00Z");
 const passes = findPasses(station, place, now);
 const first = passes.find((p) => p.visible)!;
@@ -34,6 +36,7 @@ describe("Viewing windows", () => {
     expect(sample(station.sat, plan.end.time + 1000, place)?.lit).toBe(false);
     expect(Number.isFinite(assess(plan, place).magnitude)).toBe(true);
   });
+
   it("retains an explicitly chosen week pass even when another pass is sooner", () => {
     const week = findPasses(station, place, now, 7 * 24 * hour, 20);
     const late = week.filter((p) => p.visible).at(-1)!;
@@ -43,6 +46,7 @@ describe("Viewing windows", () => {
     expect(viewingTarget(passes, late, id, late.end.time)).toBeNull();
     expect(viewingTarget(passes, late, 100, now)).toBeNull();
   });
+
   it("keeps the pass through the live transition, then invalidates it on a location change", () => {
     setActivePinia(createPinia());
     const s = useTracker();
@@ -57,12 +61,14 @@ describe("Viewing windows", () => {
     s.observe({ lat: 1, lon: 2 });
     expect(s.chosen).toBeNull();
   });
+
   it("stops an accelerated day at precisely 24 hours", () => {
     vi.useFakeTimers();
     vi.stubGlobal("document", { hidden: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     setActivePinia(createPinia());
     const s = useTracker();
+
     try {
       s.start();
       s.jump(now);
@@ -77,6 +83,7 @@ describe("Viewing windows", () => {
     }
   });
 });
+
 describe("Shared orbit geometry", () => {
   it("shows the same bearing and elevation in radar and the planner", () => {
     const f = frame(records, peak.time, id, place);
@@ -88,12 +95,14 @@ describe("Shared orbit geometry", () => {
     expect(overhead(f.points, [0], place, peak.time, 75)[0]!.visible).toBe(false);
     expect(overhead(f.points, [0], { lat: -place.lat, lon: 75 }, peak.time, 10)).toHaveLength(0);
   });
+
   it("resolves penumbra and full shadow and colors the trail", () => {
     expect(illumination([-2, 1, 0], [1, 0, 0])).toBe("Penumbra");
     expect(illumination([-2, 0.95, 0], [1, 0, 0])).toBe("Umbra");
     expect(illumination([-2, 1.05, 0], [1, 0, 0])).toBe("Sunlit");
     expect(trailTint(peak, "Sunlight")).not.toBe(trailTint({ ...peak, lit: false }, "Sunlight"));
   });
+
   it("places the ascending node at a northbound equatorial crossing", () => {
     const { normal: axis, node, inclination } = orbitalAxes(peak);
     expect(node.y).toBeCloseTo(0);
@@ -101,16 +110,20 @@ describe("Shared orbit geometry", () => {
     expect(axis.clone().cross(node).y).toBeGreaterThan(0);
     expect(inclination).toBeCloseTo(station.info.inclination, 0);
   });
+
   it("closes the map footprint at its horizon even across the date line", () => {
     const center = { ...peak, lat: 73, lon: 179 };
     const path = horizonLine(center);
     const v = new Vector3(...normal(center));
+
     for (const p of path) {
       expect(Math.abs(p.lon)).toBeLessThanOrEqual(180);
       expect(v.dot(new Vector3(...normal(p)))).toBeCloseTo(6371 / (6371 + center.height), 6);
     }
+
     expect(Math.abs(path.at(-1)!.lat - path[0]!.lat) * rad).toBeLessThan(1e-6);
   });
+
   it("respects sparse selections and keeps the original catalog slots", () => {
     const f = frame([station, station], now, id, place, [1], true);
     expect(f.count).toBe(1);
@@ -118,14 +131,17 @@ describe("Shared orbit geometry", () => {
     expect(f.detail?.p[0]).toBeCloseTo(f.points[3]!, 5);
     expect(f.velocity).toHaveLength(6);
   });
+
   it("interpolates live dots with bounded error and abandons old selections", () => {
     const positions = positionStream();
+
     for (const t of [now + 1234, now + 4500, now - 1223]) {
       const f = positions(records, t, id, place, undefined, 0, station);
       const exact = sample(station.sat, t, place)!;
       expect(new Vector3().fromArray(f.points).distanceTo(new Vector3(...exact.p)) * 6371).toBeLessThan(0.03);
       expect(f.detail?.p).toEqual(exact.p);
     }
+
     expect(positions(records, now, 0, null, [], 1, undefined).count).toBe(0);
   });
 });

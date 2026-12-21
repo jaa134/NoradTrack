@@ -10,19 +10,23 @@ declare global {
 }
 
 export const offline = process.env.TRACKER_URL?.startsWith("file:") ?? false;
+
 export const test = base.extend({
   page: async ({ page }, use) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
     await page.clock.setFixedTime(new Date("2026-12-19T20:05:00Z"));
+
     // Observe the public worker boundary without retaining frame buffers or reading Vue state.
     await page.addInitScript(() => {
       window.Worker = class extends Worker {
         constructor(...args: ConstructorParameters<typeof Worker>) {
           super(...args);
+
           this.addEventListener("message", ({ data }: MessageEvent<PropagationReply>) => {
             if (data?.type !== "frame") return;
             const { count, points, velocity, contacts, detail } = data.result;
+
             window.lastFrame = {
               count,
               bytes: points.byteLength,
@@ -30,11 +34,13 @@ export const test = base.extend({
               radar: !!contacts,
               detail: !!detail,
             };
+
             if (count && detail) window.firstFrameMs ??= performance.now();
           });
         }
       };
     });
+
     await use(page);
     expect(errors, "Uncaught exceptions in the explorer").toEqual([]);
   },
@@ -49,6 +55,7 @@ export async function openTracker(page: Page, url = "") {
 export function controls(page: Page) {
   const mobile = !!test.info().project.use.isMobile;
   const viewport = page.viewportSize()!;
+
   const button = (name: string) => {
     if (name === "Layer settings")
       return page
@@ -64,7 +71,9 @@ export function controls(page: Page) {
       return page.getByRole("button", { name: new RegExp("^" + name + "(?:\\s|$)") }).first();
     return page.getByRole("button", { name, exact: true }).first();
   };
+
   const tap = (name: string) => (mobile ? button(name).tap() : button(name).click());
+
   async function observe() {
     await tap("Sky");
     await page.getByLabel("Latitude").fill("39.75");
@@ -74,9 +83,11 @@ export function controls(page: Page) {
     await page.waitForFunction(() => window.lastFrame?.count === 1 && window.lastFrame.detail);
     expect(await page.evaluate(() => window.lastFrame!.bytes)).toBe(12);
   }
+
   async function reachable(selector: string) {
     const items = page.locator(selector);
     await expect(items.first()).toBeVisible();
+
     await expect
       .poll(
         () =>
@@ -93,6 +104,7 @@ export function controls(page: Page) {
       )
       .toEqual([]);
   }
+
   async function capture(label: string) {
     await expect
       .poll(
@@ -110,9 +122,11 @@ export function controls(page: Page) {
         { message: label + " overflow" },
       )
       .toEqual([]);
+
     if (process.env.SHOTS) {
       await page.screenshot({ path: join(process.env.SHOTS, (mobile ? "phone-" : "desktop-") + label + ".png") });
     }
   }
+
   return { mobile, viewport, button, tap, observe, reachable, capture };
 }

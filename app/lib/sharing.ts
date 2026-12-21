@@ -20,6 +20,7 @@ export async function shareSatellite(id: number, name: string | undefined, view:
     // Closing the share sheet must not overwrite the user's clipboard.
     if (error instanceof DOMException && error.name === "AbortError") return "";
   }
+
   try {
     await navigator.clipboard.writeText(url.href);
     return "Copied link without observer coordinates.";

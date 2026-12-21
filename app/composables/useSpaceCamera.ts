@@ -22,15 +22,18 @@ export function useSpaceCamera(
 ) {
   const a = new T.Vector3();
   let width = 0;
+
   // Only frame the first fix. A restored view or user interaction takes precedence.
   let opening = !s.globeEye && s.mode === "Globe";
   let tourStart = 0,
     slideTimer = 0;
+
   let isRide = false,
     initial = true;
   let transition: { start: number; duration: number; from: Pose } | null = null;
   let lookId = 0,
     previousLens = s.lens;
+
   function startMove(duration: number) {
     if (reduced.matches || duration === 0) transition = null;
     else
@@ -42,6 +45,7 @@ export function useSpaceCamera(
     controls.enabled = !isRide && !transition;
     request();
   }
+
   function home() {
     const angle = Math.min(1, camera.aspect) * Math.tan((21 * Math.PI) / 180) * 0.77;
     const distance = (1 / Math.sin(Math.atan(angle))) * (s.group === "gps" ? 4.3 : 1);
@@ -50,13 +54,16 @@ export function useSpaceCamera(
     s.mapZoom = null;
     if (!isRide) startMove(initial ? 0 : 720);
   }
+
   function rememberCenter() {
     if (!initial) {
       const vec = geoPosition.clone().normalize();
+
       s.mapCenter = {
         lat: (Math.asin(vec.y) * 180) / Math.PI,
         lon: (Math.atan2(-vec.z, vec.x) * 180) / Math.PI,
       };
+
       s.mapZoom = T.MathUtils.clamp(
         Math.log2((Math.max(1, width / 256) * 360) / 65 / Math.max(0.045, geoPosition.length() - 1)),
         2.65,
@@ -64,6 +71,7 @@ export function useSpaceCamera(
       );
     }
   }
+
   function manual() {
     if (isRide || transition || s.cinematic || s.moonFocus || s.polarFocus) return;
     if (!initial) opening = false;
@@ -77,6 +85,7 @@ export function useSpaceCamera(
     width = newWidth;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+
     if (initial) {
       if (s.globeEye) geoPosition.fromArray(s.globeEye);
       else home();
@@ -84,6 +93,7 @@ export function useSpaceCamera(
       controls.update();
       initial = false;
     }
+
     request();
   }
 
@@ -103,17 +113,21 @@ export function useSpaceCamera(
       else if (flight && previousLens !== s.lens) startMove(740);
       previousLens = s.lens;
       lookId = s.selected;
+
       const t = transition ? (now - transition.start) / transition.duration : 1;
       const current = transition ? moveCamera(transition.from, pose, t) : pose;
       camera.position.copy(current.eye);
       camera.quaternion.copy(current.rotation);
+
       const near =
         touring?.chase || (flight && s.lens === "Chase") ? 0.00001 : camera.position.length() > 100 ? 0.5 : 0.0009;
+
       if (camera.fov !== current.fov || near !== camera.near) {
         camera.near = near;
         camera.fov = current.fov;
         camera.updateProjectionMatrix();
       }
+
       if (t >= 1) {
         const done = !!transition;
         transition = null;
@@ -122,9 +136,12 @@ export function useSpaceCamera(
       } else request();
     }
   }
+
   let focusWanted = false;
+
   function focus() {
     if (initial || !s.detail || isRide || s.mode !== "Globe" || s.cinematic || s.moonFocus || s.polarFocus) return;
+
     if (opening) {
       opening = false;
       a.fromArray(s.detail.p);
@@ -134,13 +151,16 @@ export function useSpaceCamera(
       const angle = a.angleTo(toSun);
       const turn = Math.min(0.78, Math.max(0, angle - 1.2)) / Math.max(1, a.length() ** 2);
       const arc = new T.Quaternion().setFromUnitVectors(a.normalize(), toSun.normalize());
+
       geoPosition
         .copy(a)
         .applyQuaternion(new T.Quaternion().slerp(arc, turn / Math.max(angle, 0.001)))
         .setLength(distance);
+
       startMove(0);
       return;
     }
+
     if (!focusWanted) return;
     focusWanted = false;
     a.fromArray(s.detail.p);
@@ -152,6 +172,7 @@ export function useSpaceCamera(
   }
 
   controls.addEventListener("change", manual);
+
   const effects = [
     watch(
       [
@@ -171,6 +192,7 @@ export function useSpaceCamera(
       },
       { flush: "sync" },
     ),
+
     watch(
       () => s.polarFocus,
       (on) => {
@@ -178,6 +200,7 @@ export function useSpaceCamera(
       },
       { flush: "post" },
     ),
+
     watch(
       [
         () => s.earthFX.aurora,
@@ -193,12 +216,14 @@ export function useSpaceCamera(
         s.polarFocus = false;
       },
     ),
+
     watch(
       () => s.group,
       () => {
         if (!s.selectedInfo || s.group === "gps") home();
       },
     ),
+
     watch(
       () => s.homeToken,
       () => {
@@ -207,6 +232,7 @@ export function useSpaceCamera(
         home();
       },
     ),
+
     watch(
       () => s.cinematic,
       (on) => {
@@ -220,6 +246,7 @@ export function useSpaceCamera(
         request();
       },
     ),
+
     watch(
       () => s.moonFocus,
       () => {
@@ -227,6 +254,7 @@ export function useSpaceCamera(
         request();
       },
     ),
+
     watch(
       () => s.showMoonOrbit,
       (visible) => {
@@ -239,6 +267,7 @@ export function useSpaceCamera(
         } else home();
       },
     ),
+
     watch(
       () => s.shells,
       (key) => {
@@ -250,6 +279,7 @@ export function useSpaceCamera(
         } else home();
       },
     ),
+
     watch(
       () => s.footprint,
       (on) => {
@@ -260,6 +290,7 @@ export function useSpaceCamera(
         }
       },
     ),
+
     watch(
       () => s.zoomToken,
       (v, old) => {
@@ -269,6 +300,7 @@ export function useSpaceCamera(
         startMove(290);
       },
     ),
+
     watch(
       () => s.focusToken,
       () => {
@@ -278,6 +310,7 @@ export function useSpaceCamera(
       },
     ),
   ];
+
   function dispose() {
     s.globeEye = geoPosition.toArray();
     controls.removeEventListener("change", manual);
@@ -285,6 +318,7 @@ export function useSpaceCamera(
     effects.forEach((stop) => stop());
     controls.dispose();
   }
+
   return {
     resize,
     apply,

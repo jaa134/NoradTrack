@@ -15,8 +15,10 @@ test("reject invalid coordinates and omit the observation point from shared link
   await page.getByLabel("Elevation in metres").fill("1609");
   await tap("Set coordinates");
   await tap("Pause");
+
   await page.evaluate(() => {
     Object.defineProperty(navigator, "share", { value: undefined });
+
     Object.defineProperty(navigator, "clipboard", {
       value: {
         writeText: async () => {
@@ -25,6 +27,7 @@ test("reject invalid coordinates and omit the observation point from shared link
       },
     });
   });
+
   await page.locator(".summary .quick").click();
   await tap("Share");
   const link = new URL(await page.locator(".drawer-body p").first().innerText());
@@ -62,9 +65,11 @@ test("Tonight exports a reminder, previews a sighting and restores the weekly fi
   await tap("Hide controls");
   await expect(page.locator(".pass-guide")).toBeHidden();
   await tap("Show controls");
+
   if (mobile) {
     await page.setViewportSize({ width: 320, height: 660 });
     await capture("narrow-pass");
+
     for (const viewport of [
       { width: 320, height: 568 },
       { width: 491, height: 320 },
@@ -83,11 +88,13 @@ test("Tonight exports a reminder, previews a sighting and restores the weekly fi
       expect(metrics.target).toBeGreaterThanOrEqual(44);
       expect(metrics.gap).toBeGreaterThanOrEqual(4);
     }
+
     await capture("landscape-pass");
   } else {
     await page.setViewportSize({ width: 890, height: 620 });
     await reachable(".pass-back, .immersive, .ride-controls button");
   }
+
   await page.setViewportSize(viewport);
   await page.locator(".pass-range .ticks button").last().click();
   await expect(page.locator(".pass-guide small")).toHaveText(endReason);
@@ -121,21 +128,26 @@ test("the opening selection leads directly to its next Sky preview", async ({ pa
   await expect(card.locator(".opportunity-action")).toHaveText(/\d\d:\d\d · [A-Z]+ · \d+° peak\s*Preview/);
   await reachable(".summary button");
   await capture("sky-sighting");
+
   if (mobile) {
     await page.setViewportSize({ width: 568, height: 320 });
     await expect(card.locator(".up-next")).toBeVisible();
     await reachable(".summary .quick, .opportunity-action");
     await page.setViewportSize({ width: 320, height: 660 });
   }
+
   await card.locator(".opportunity-action").click();
   await expect(page.locator(".pass-guide")).toContainText("ISS");
   await expect(page.locator(".pass-range [aria-pressed=true]")).toHaveCount(1);
+
   if (mobile) {
     await page.setViewportSize({ width: 390, height: 844 });
     // Record the position at which the canvas actually paints its compass while paused.
     const sky = page.locator(".sky-surface");
+
     await sky.evaluate((canvas: HTMLCanvasElement) => {
       const context = canvas.getContext("2d")!;
+
       context.fillText = new Proxy(context.fillText, {
         apply(draw, ctx, args) {
           if (["N", "NE", "E", "SE", "S", "SW", "W", "NW"].includes(args[0])) canvas.dataset.compassY = String(args[2]);
@@ -143,18 +155,22 @@ test("the opening selection leads directly to its next Sky preview", async ({ pa
         },
       });
     });
+
     const client = await page.context().newCDPSession(page);
     await client.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
     const guide = (await page.locator(".pass-guide").boundingBox())!;
+
     await expect
       .poll(async () => Number(await sky.getAttribute("data-compass-y")) || Infinity)
       .toBeLessThanOrEqual(guide.y - 16);
+
     await tap("Back to forecasts");
     const toolbar = (await page.locator(".head-tools").boundingBox())!;
     const panel = (await page.locator(".drawer").boundingBox())!;
     expect(panel.y - toolbar.y - toolbar.height).toBeGreaterThanOrEqual(12);
     await tap("Close panel");
   }
+
   await tap("Go live");
   await expect(card.locator(".opportunity-action")).toBeVisible();
 });

@@ -11,9 +11,11 @@ import { useDeviceSession } from "../../app/composables/useDeviceSession";
 import { observeContext, disposeScene } from "../../app/rendering/sceneLifecycle";
 
 enableAutoUnmount(afterEach);
+
 beforeEach(() => {
   setActivePinia(createPinia());
 });
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -25,6 +27,7 @@ it("coalesces resizes, repaints on visibility and cancels queued work when unmou
   const disconnect = vi.fn(),
     observe = vi.fn(),
     paint = vi.fn();
+
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -32,12 +35,16 @@ it("coalesces resizes, repaints on visibility and cancels queued work when unmou
       observe = observe;
     },
   );
+
   const ctx = { setTransform: vi.fn(), clearRect: vi.fn() };
+
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
     (() => ctx) as unknown as HTMLCanvasElement["getContext"],
   );
+
   vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   vi.stubGlobal("devicePixelRatio", 3);
+
   const wrapper = mount(
     defineComponent({
       setup() {
@@ -48,16 +55,20 @@ it("coalesces resizes, repaints on visibility and cancels queued work when unmou
       template: "<canvas ref='surface'/>",
     }),
   );
+
   Object.defineProperties(wrapper.element, { clientWidth: { value: 250 }, clientHeight: { value: 200 } });
   expect(observe).toHaveBeenCalledOnce();
+
   wrapper.vm.request();
   wrapper.vm.request();
   vi.advanceTimersByTime(20);
   expect(paint).toHaveBeenCalledOnce();
   expect(ctx.setTransform).toHaveBeenCalledWith(2, 0, 0, 2, 0, 0);
+
   document.dispatchEvent(new Event("visibilitychange"));
   vi.advanceTimersByTime(20);
   expect(paint).toHaveBeenCalledTimes(2);
+
   const request = wrapper.vm.request;
   request();
   wrapper.unmount();
@@ -97,12 +108,15 @@ it("handles keyboard navigation, ignores typing and removes shortcuts on unmount
     }),
     { attachTo: document.body },
   );
+
   const key = (key: string, options: KeyboardEventInit = {}) =>
     window.dispatchEvent(new KeyboardEvent("keydown", { key, ...options }));
   await wrapper.trigger("keydown", { key: "l" });
+
   key("l", { ctrlKey: true });
   key("l", { isComposing: true });
   expect(s.panel).toBeNull();
+
   key("2");
   expect(s.mode).toBe("Map");
   key("l");
@@ -110,13 +124,16 @@ it("handles keyboard navigation, ignores typing and removes shortcuts on unmount
   await nextTick();
   key("Escape");
   expect(s.panel).toBeNull();
+
   wrapper.vm.setTimeline(true);
   key("Escape");
   expect(wrapper.vm.expanded).toBe(false);
+
   key(" ", { code: "Space" });
   expect(s.rate).toBe(0);
   key("b");
   expect(wrapper.vm.collapsed).toBe(true);
+
   wrapper.vm.toggleClean();
   key("/");
   expect(s.panel).toBe("Search");
@@ -124,6 +141,7 @@ it("handles keyboard navigation, ignores typing and removes shortcuts on unmount
   key("t");
   expect(s.panel).toBe("Passes");
   key("Escape");
+
   wrapper.unmount();
   key("l");
   expect(s.panel).toBeNull();
@@ -136,14 +154,17 @@ it("recovers from lost contexts only once and cancels the recovery timer on exit
   const observer = observeContext(canvas, s);
   const lose = () => canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
   const version = s.renderVersion;
+
   expect(lose()).toBe(false);
   expect(observer.lost).toBe(true);
   canvas.dispatchEvent(new Event("webglcontextrestored"));
   vi.advanceTimersByTime(4000);
   expect(s.renderVersion).toBe(version + 1);
+
   lose();
   vi.advanceTimersByTime(4000);
   expect(s.renderVersion).toBe(version + 2);
+
   lose();
   observer.dispose();
   vi.advanceTimersByTime(4000);

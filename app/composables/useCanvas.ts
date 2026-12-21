@@ -2,6 +2,7 @@ import { onBeforeUnmount, watchPostEffect, type Ref } from "vue";
 import { frameScheduler } from "../rendering/frameScheduler";
 
 type Surface = { ctx: CanvasRenderingContext2D; w: number; h: number };
+
 export function useCanvas(
   surface: Ref<HTMLCanvasElement | undefined>,
   paint: (frame: Surface) => void,
@@ -16,16 +17,19 @@ export function useCanvas(
     const scale = Math.min(devicePixelRatio, maxScale());
     const width = Math.round(w * scale),
       height = Math.round(h * scale);
+
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
     }
+
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.clearRect(0, 0, w, h);
     paint({ ctx, w, h });
   });
+
   // Cards can appear or be replaced while the same canvas stays mounted.
   watchPostEffect((cleanup) => {
     const observer = new ResizeObserver(request);
@@ -33,7 +37,9 @@ export function useCanvas(
     cleanup(() => observer.disconnect());
     request();
   });
+
   onBeforeUnmount(dispose);
   return request;
 }
+
 export type { Surface };

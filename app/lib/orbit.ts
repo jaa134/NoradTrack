@@ -17,6 +17,7 @@ export const R = 6371;
 export const rad = Math.PI / 180;
 export type XYZ = [number, number, number];
 export type Place = { lat: number; lon: number; elevation?: number };
+
 export type ObjectInfo = {
   id: number;
   name: string;
@@ -25,7 +26,9 @@ export type ObjectInfo = {
   inclination: number;
   epoch: number;
 };
+
 export type RecordEntry = { info: ObjectInfo; sat: SatRec };
+
 export type Sample = Place & {
   p: XYZ;
   forward: XYZ;
@@ -37,6 +40,7 @@ export type Sample = Place & {
   range: number;
   lit: boolean;
 };
+
 export type Pass = {
   endReason?: "shadow" | "light" | "elevation" | "limit";
   id: number;
@@ -45,6 +49,7 @@ export type Pass = {
   end: Sample;
   visible: boolean;
 };
+
 export type Frame = {
   contacts?: Contact[];
   velocity?: Float32Array;
@@ -55,9 +60,11 @@ export type Frame = {
   detail: Sample | null;
   count: number;
 };
+
 export type Group = "all" | "saved" | "starlink" | "gps" | "stations" | "none";
 const stations = [25544, 48274];
 export const featured = [25544, 48274, 20580, 49260, 60133];
+
 export function includes(info: ObjectInfo, group: Group, saved: number[]) {
   switch (group) {
     case "all":
@@ -74,6 +81,7 @@ export function includes(info: ObjectInfo, group: Group, saved: number[]) {
       return false;
   }
 }
+
 const numericFields = [
   "MEAN_MOTION",
   "INCLINATION",
@@ -85,14 +93,17 @@ const numericFields = [
   "MEAN_MOTION_DOT",
   "MEAN_MOTION_DDOT",
 ];
+
 const requiredColumns = ["OBJECT_NAME", "OBJECT_ID", "NORAD_CAT_ID", "EPOCH", ...numericFields];
 const decimal = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+
 function orbitEpoch(value: string) {
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z?$/.test(value)) return NaN;
   const epoch = Date.parse(value.replace(/Z?$/, "Z"));
   // Date.parse can normalize invalid days, such as February 30, into another month.
   return Number.isFinite(epoch) && new Date(epoch).toISOString().slice(0, 19) === value.slice(0, 19) ? epoch : NaN;
 }
+
 export function parseCatalog(csv: string) {
   const table = Papa.parse<Record<string, string>>(csv.trim(), {
     header: true,
@@ -109,6 +120,7 @@ export function parseCatalog(csv: string) {
     throw new Error("Incomplete orbital data");
   const records: RecordEntry[] = [];
   const seen = new Set<number>();
+
   for (const o of table.data) {
     const id = Number(o.NORAD_CAT_ID);
     const epoch = orbitEpoch(o.EPOCH ?? "");
@@ -127,10 +139,12 @@ export function parseCatalog(csv: string) {
       Number(o.INCLINATION) > 180
     )
       throw new Error("Invalid or duplicate orbital record");
+
     const sat = json2satrec(o as unknown as OMMJsonObject);
     if (!Number.isFinite(sat.no + sat.inclo + sat.ecco + sat.nodeo + sat.argpo + sat.mo + sat.bstar))
       throw new Error("Unusable orbital elements");
     seen.add(id);
+
     records.push({
       info: {
         id,
@@ -143,13 +157,16 @@ export function parseCatalog(csv: string) {
       sat,
     });
   }
+
   if (!records.length) throw new Error("No usable orbital records");
   return records;
 }
+
 // Scene axes are ECEF X, Z, -Y. All distances in the scene use Earth radii.
 function toScene(x: number, y: number, z: number): XYZ {
   return [x / R, z / R, -y / R];
 }
+
 export function observerPosition(place: Place): XYZ {
   const p = geodeticToEcf({
     latitude: place.lat * rad,
@@ -158,30 +175,37 @@ export function observerPosition(place: Place): XYZ {
   });
   return toScene(p.x, p.y, p.z);
 }
+
 export function normal({ lat, lon }: Place): XYZ {
   const c = Math.cos(lat * rad);
   return [c * Math.cos(lon * rad), Math.sin(lat * rad), -c * Math.sin(lon * rad)];
 }
+
 export function sunAt(time: number) {
   const { latitude: lat, longitude: lon } = computeSubSolarPoint(new Date(time));
   return normal({ lat, lon });
 }
+
 export function dot(a: XYZ, b: XYZ) {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
+
 // Angular discs from the spacecraft. Their outlines bound the partial eclipse.
 // Signed angular distance of the solar centre from Earth's limb.
 const solarRadius = 0.0046;
+
 function solarClearance(p: XYZ, sun: XYZ) {
   const along = dot(p, sun);
   if (along >= 0) return Math.PI / 2;
   const distance = Math.sqrt(dot(p, p));
   return Math.acos(Math.min(1, -along / distance)) - Math.asin(Math.min(1, 1 / distance));
 }
+
 export function illumination(p: XYZ, sun: XYZ) {
   const gap = solarClearance(p, sun);
   return gap < -solarRadius ? "Umbra" : gap < solarRadius ? "Penumbra" : "Sunlit";
 }
+
 // Approximate the limb as a straight edge across the small solar disc.
 export function sunFraction(p: XYZ, sun: XYZ) {
   const x = solarClearance(p, sun) / solarRadius;
@@ -189,18 +213,22 @@ export function sunFraction(p: XYZ, sun: XYZ) {
   if (x >= 1) return 1;
   return (Math.acos(-x) + x * Math.sqrt(1 - x * x)) / Math.PI;
 }
+
 export function sunlit(p: XYZ, sun: XYZ) {
   return illumination(p, sun) !== "Umbra";
 }
+
 export function sample(sat: SatRec, time: number, place: Place | null): Sample | null {
   const date = new Date(time);
   const state = propagate(sat, date);
   if (!state?.position) return null;
+
   const g = gstime(date),
     ecf = eciToEcf(state.position, g);
   const p = toScene(ecf.x, ecf.y, ecf.z);
   const geo = eciToGeodetic(state.position, g);
   if (!Number.isFinite(geo.height + geo.latitude + geo.longitude) || geo.height < 0) return null;
+
   const { x, y, z } = state.velocity;
   const look = place
     ? ecfToLookAngles(
@@ -208,8 +236,10 @@ export function sample(sat: SatRec, time: number, place: Place | null): Sample |
         ecf,
       )
     : null;
+
   const velocity = eciToEcf(state.velocity, g);
   const forward: XYZ = [velocity.x, velocity.z, -velocity.y];
+
   return {
     time,
     p,
@@ -224,18 +254,23 @@ export function sample(sat: SatRec, time: number, place: Place | null): Sample |
     range: look?.rangeSat ?? 0,
   };
 }
+
 export function trail(object: RecordEntry, time: number, place: Place | null) {
   const points: Sample[] = [];
   const period = Math.min(object.info.period, 1440) * 60000;
+
   for (let i = -120; i <= 120; i++) {
     const pt = sample(object.sat, time + (period * i) / 240, place);
     if (pt) points.push(pt);
   }
+
   return points;
 }
+
 export function compass(az: number) {
   return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round((az + 360) / 45) % 8]!;
 }
+
 // Sky, Finder and Ride need a few positions, without holes for the rest of the catalog.
 export function compactFrame(
   records: RecordEntry[],
@@ -247,6 +282,7 @@ export function compactFrame(
   const subset = slots.map((i) => records[i]!);
   return { ...frame(subset, time, id, place), slots };
 }
+
 export function frame(
   records: RecordEntry[],
   time: number,
@@ -262,19 +298,23 @@ export function frame(
   const velocity = smooth ? new Float32Array(points.length) : undefined;
   let count = 0,
     detail: Sample | null = null;
+
   for (let j = 0; j < (indices?.length ?? records.length); j++) {
     const i = indices ? indices[j]! : j;
     if (!records[i]) continue;
     const { sat, info } = records[i]!;
+
     if (info.id === id) {
       detail = sample(sat, time, place);
       if (!detail) continue;
+
       if (!velocity) {
         points.set(detail.p, i * 3);
         count++;
         continue;
       }
     }
+
     const state = propagate(sat, date);
     if (!state?.position) continue;
     const { x, y, z } = eciToEcf(state.position, g);
@@ -282,6 +322,7 @@ export function frame(
     points[3 * i] = x / R;
     points[3 * i + 1] = z / R;
     points[3 * i + 2] = -y / R;
+
     if (velocity) {
       const v = eciToEcf(state.velocity, g);
       const w = 7.292115e-5;
@@ -289,7 +330,9 @@ export function frame(
       velocity[3 * i + 1] = v.z / R;
       velocity[3 * i + 2] = (-v.y + w * x) / R;
     }
+
     count++;
   }
+
   return { time, id, detail, points, count, velocity };
 }

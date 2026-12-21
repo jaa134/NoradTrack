@@ -1,28 +1,34 @@
 <script setup lang="ts">
   import { PhArrowUpRight, PhGlobeHemisphereWest } from "@phosphor-icons/vue";
   import { useTracker } from "../stores/tracker";
+
   const s = useTracker();
   const light = computed(() => s.lightGraphics);
   const offline = location.protocol === "file:";
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const reduced = ref(motion.matches);
+
   const motionChanged = () => {
     reduced.value = motion.matches;
   };
+
   onMounted(() => motion.addEventListener("change", motionChanged));
   onBeforeUnmount(() => motion.removeEventListener("change", motionChanged));
+
   function viewAurora() {
     s.changeMode("Globe");
     s.moonFocus = false;
     s.polarFocus = true;
   }
 </script>
+
 <template>
   <section class="earth-controls">
     <div class="render-head">
       <PhGlobeHemisphereWest size="19" />
       Earth effects
     </div>
+
     <div
       class="render-modes"
       role="group"
@@ -37,6 +43,7 @@
         {{ option }}
       </button>
     </div>
+
     <small>
       {{
         light
@@ -46,6 +53,7 @@
             : "Balances detail and speed for this screen."
       }}
     </small>
+
     <label class="row">
       Dynamic exposure
       <input
@@ -53,6 +61,7 @@
         type="checkbox"
       />
     </label>
+
     <template v-if="s.style === 'Earth'">
       <label class="row">
         Atmosphere
@@ -61,6 +70,7 @@
           type="checkbox"
         />
       </label>
+
       <label class="row">
         Terrain detail
         <input
@@ -68,9 +78,11 @@
           type="checkbox"
         />
       </label>
+
       <small v-if="s.earthFX.terrain">
         {{ light ? "Showing relief without extra image downloads." : s.detailLabel || "Zoom in for local imagery." }}
       </small>
+
       <label class="row">
         Clouds
         <input
@@ -78,6 +90,7 @@
           type="checkbox"
         />
       </label>
+
       <div
         v-if="s.showClouds"
         class="cloud-options"
@@ -93,6 +106,7 @@
           >
             Simulated
           </button>
+
           <button
             :aria-pressed="s.observedClouds"
             @click="s.observedClouds = true"
@@ -100,6 +114,7 @@
             NASA daily
           </button>
         </div>
+
         <small
           v-if="s.observedClouds"
           role="status"
@@ -109,6 +124,7 @@
         <small v-else>
           {{ offline ? "NASA daily uses a saved observation." : "NASA daily fetches global cloud cover from NASA." }}
         </small>
+
         <label
           v-if="!light"
           class="row"
@@ -119,6 +135,7 @@
             type="checkbox"
           />
         </label>
+
         <label
           v-if="!reduced && s.showSun"
           class="row"
@@ -130,6 +147,7 @@
           />
         </label>
       </div>
+
       <label class="row">
         Polar auroras
         <input
@@ -137,6 +155,7 @@
           type="checkbox"
         />
       </label>
+
       <button
         v-if="s.earthFX.aurora"
         class="polar-link"
@@ -145,6 +164,7 @@
         View polar lights
         <PhArrowUpRight />
       </button>
+
       <small>
         Auroras and lightning are simulated.
         {{
@@ -159,6 +179,7 @@
     <small v-else>Choose Earth above for clouds, atmosphere and terrain.</small>
   </section>
 </template>
+
 <style scoped>
   .render-head,
   .polar-link {
@@ -168,9 +189,11 @@
     color: var(--accent);
     font-weight: 600;
   }
+
   .render-head {
     font-size: 15px;
   }
+
   .render-modes {
     display: flex;
     gap: 4px;
@@ -180,28 +203,33 @@
     border-radius: 12px;
     margin: 10px 0;
   }
+
   .render-modes button {
     flex: 1;
     padding: 0 5px;
     min-height: 34px;
     font-size: 13px;
   }
+
   .render-modes button[aria-pressed="true"] {
     color: var(--accent);
     background: #163744;
     font-weight: 600;
   }
+
   .cloud-options {
     border-radius: 12px;
     background: #112538a8;
     padding: 4px 10px;
     margin-top: 6px;
   }
+
   .earth-controls small {
     display: block;
     margin: 4px 0 7px;
     line-height: 1.45;
   }
+
   .polar-link {
     justify-content: space-between;
     width: 100%;

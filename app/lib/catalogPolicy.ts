@@ -2,6 +2,7 @@ import type { ObjectInfo } from "./orbit";
 
 const hourMs = 60 * 60_000;
 export const dayMs = 24 * hourMs;
+
 export const catalogLimits = {
   minimum: 1000,
   retention: 0.9,
@@ -13,7 +14,9 @@ export const catalogLimits = {
   retryMs: 30000,
   maxRetryMs: 15 * 60_000,
 } as const;
+
 export type CatalogStamp = { epoch: number; count: number };
+
 export function catalogStamp(rows: ObjectInfo[], previous?: CatalogStamp | null): CatalogStamp {
   const epochs = rows.map((row) => row.epoch).sort((a, b) => a - b);
   const epoch = epochs[Math.floor(epochs.length / 2)];
@@ -26,9 +29,11 @@ export function catalogStamp(rows: ObjectInfo[], previous?: CatalogStamp | null)
     throw new Error("Incomplete or older catalog");
   return { epoch, count: rows.length };
 }
+
 export function staleOrbit(epoch: number, now: number) {
   return epoch > 0 && now - epoch > catalogLimits.staleDays * dayMs;
 }
+
 export function distantPreview(now: number, time: number) {
   return Math.abs(time - now) > catalogLimits.staleDays * dayMs;
 }
@@ -36,6 +41,7 @@ export function distantPreview(now: number, time: number) {
 // Cache only the validated public CSV, never the observer or predictions.
 const key = "/data/active.csv";
 const cacheName = "noradtrack.orbits.v1";
+
 export async function readSnapshot() {
   try {
     if (location.protocol === "file:") return;
@@ -47,12 +53,15 @@ export async function readSnapshot() {
   } catch {
     /* Browser storage can be unavailable. */
   }
+
   return undefined;
 }
+
 export async function saveSnapshot(text: string, stamp: CatalogStamp) {
   try {
     if (location.protocol === "file:") return;
     const store = await caches.open(cacheName);
+
     await store.put(
       key,
       new Response(text, {
@@ -67,6 +76,7 @@ export async function saveSnapshot(text: string, stamp: CatalogStamp) {
     /* Tracking still works without persistent storage. */
   }
 }
+
 export async function downloadCatalog(signal: AbortSignal) {
   const snapshot = (globalThis as { snapshotCSV?: string }).snapshotCSV;
   if (snapshot && location.protocol === "file:") return snapshot;

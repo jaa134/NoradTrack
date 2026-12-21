@@ -21,6 +21,7 @@ export function makeGlobe(
     observations: { value: textures.clouds },
     observed: { value: 0 },
     atmosphere: { value: 1 },
+
     noiseField: { value: noise },
     steps: { value: 6 },
     cloudAmount: { value: 1 },
@@ -28,6 +29,7 @@ export function makeGlobe(
     stormTime: { value: 0 },
     storms: { value: 0 },
     volume: { value: 1 },
+
     day: { value: textures.earth },
     night: { value: textures.night },
     atlas: { value: textures.atlas },
@@ -37,6 +39,7 @@ export function makeGlobe(
     technical: { value: 0 },
     sunDirection: { value: new T.Vector3(0, 0, 1) },
   };
+
   const material = new T.ShaderMaterial({
     uniforms,
     vertexShader: `
@@ -44,6 +47,7 @@ export function makeGlobe(
       uniform float relief,technical;
       varying vec2 st;
       varying vec3 world;
+
       void main(){
         st=uv;
         float height=texture2D(heightMap,uv).r*.00139*relief*(1.-technical);
@@ -51,6 +55,7 @@ export function makeGlobe(
         world=(modelMatrix*vec4(p,1.)).xyz;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
+
     fragmentShader: `
       varying vec2 st;
       varying vec3 world;
@@ -69,30 +74,37 @@ export function makeGlobe(
         }
         return 0.;
       }
+
       vec3 ground(vec2 uv){
         vec3 base=texture2D(day,uv).rgb;
         if(detailMix<=0.)return base;
+
         vec2 pos=vec2(uv.x,1.-uv.y)*vec2(24.,12.);
         vec2 tile=min(floor(pos),vec2(23.,11.));
         float id=tile.y*24.+tile.x;
         vec2 within=pos-tile;
         vec2 edge=min(within,1.-within);
+
         vec2 fade=smoothstep(vec2(0.),vec2(.018),edge);
         if(fade.x<1.)fade.x=mix(fade.x,1.,neighbor(tile+vec2(sign(within.x-.5),0.)));
         if(fade.y<1.)fade.y=mix(fade.y,1.,neighbor(tile+vec2(0.,sign(within.y-.5))));
         float blend=min(fade.x,fade.y)*detailMix;
         float pixels=max(length(dFdx(pos)),length(dFdy(pos)))*900.;
         blend*=1.-smoothstep(1.1,5.,pixels);
+
         for(int i=0;i<9;i++){
           if(tileIndex[i].x==id){
             vec3 fine=texture(tiles,vec3(within,float(i))).rgb;
             return mix(base,fine,tileIndex[i].y*blend);
           }
         }
+
         return base;
       }
+
       vec3 slope(vec3 n){
         if(relief==0.)return n;
+
         vec2 dx=vec2(1./float(textureSize(heightMap,0).x),0.);
         vec2 dy=vec2(0.,dx.x*2.);
         float h=texture2D(heightMap,st).r;
@@ -101,29 +113,35 @@ export function makeGlobe(
         vec3 north=cross(n,east);
         return normalize(n-(east*slope.x+north*slope.y)*.00037/dx.x);
       }
+
       void main(){
         vec3 n=normalize(world);
         vec3 eye=normalize(cameraPosition-world);
         float rim=1.-clamp(dot(n,eye),0.,1.);
         float sun=mix(.7,dot(sunDirection,n),lighting);
         float dayAmount=smoothstep(-.13,.105,sun);
+
         if(technical>.5){
           gl_FragColor=vec4(texture2D(atlas,st).rgb*(.62+.42*dayAmount)+vec3(.08,.37,.44)*pow(rim,3.),1.);
           return;
         }
+
         vec3 land=ground(st);
         float incidence=mix(.7,dot(sunDirection,slope(n)),lighting);
         float water=smoothstep(.02,.23,land.b-land.r);
         float glint=pow(max(0.,dot(reflect(-sunDirection,n),eye)),60.)*lighting*water;
         vec3 lit=land*(.52+.63*max(0.,incidence))+vec3(.008,.025,.044);
         lit+=glint*vec3(.4,.36,.27);
+
         vec3 lights=texture2D(night,st).rgb;
         vec3 dark=vec3(.004,.016,.038)+land*vec3(.047,.075,.125);
         dark+=lights*vec3(.74,.55,.31)+max(0.,lights.r-.095)*vec3(1.12,.7,.4);
+
         if(cloudAmount>.0){
           vec3 shadowPos=normalize(n+sunDirection*(.00149/max(.105,sun)));
           float shade=coverage(cloudCoords(shadowPos));
           lit*=1.-.48*shade*cloudAmount*lighting;
+
           if(volume<.5){
             float amount=coverage(st);
             vec3 vapour=vec3(.9,.94,1.)*(.51+.63*max(0.,sun));
@@ -132,7 +150,9 @@ export function makeGlobe(
             dark+=vec3(.82,.84,1.)*lightning(st,amount,dayAmount);
           }
         }
+
         vec3 col=mix(dark,lit,dayAmount);
+
         if(atmosphere>.5){
           float thickness=pow(rim,2.85);
           float facing=pow(max(0.,dot(-eye,sunDirection)),32.)*lighting;
@@ -146,10 +166,13 @@ export function makeGlobe(
           col+=amber*dusk*(.106+thickness*(.36+.68*facing))*air;
           col+=vec3(.48,.62,.68)*pow(rim,10.)*blue*air;
         }
+
         gl_FragColor=vec4(col,1.);
       }`,
   });
+
   const globe = new T.Mesh(new T.SphereGeometry(1, 320, 192), material);
+
   const haze = new T.Mesh(
     new T.SphereGeometry(1.024, 192, 120),
     new T.ShaderMaterial({
@@ -162,6 +185,7 @@ export function makeGlobe(
       fragmentShader: atmosphereFragment,
     }),
   );
+
   const clouds = new T.Mesh(
     new T.SphereGeometry(1.00235, 320, 192),
     new T.ShaderMaterial({
@@ -172,9 +196,11 @@ export function makeGlobe(
       fragmentShader: volumeFragment,
     }),
   );
+
   const aurora = makeAurora(uniforms.sunDirection, uniforms.stormTime);
   haze.renderOrder = -0.9;
   clouds.renderOrder = -0.8;
   globe.add(haze, clouds, aurora);
+
   return { globe, uniforms, haze, clouds, aurora, noise };
 }

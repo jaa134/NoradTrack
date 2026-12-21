@@ -20,6 +20,7 @@ const timeOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as 
 const minutes = new Intl.DateTimeFormat(undefined, timeOptions);
 const seconds = new Intl.DateTimeFormat(undefined, { ...timeOptions, second: "2-digit" });
 const date = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" });
+
 export const timestamp = (time: number) => date.format(time) + " · " + seconds.format(time);
 export const clock = (time: number) => minutes.format(time);
 export const preciseClock = (time: number) => seconds.format(time);

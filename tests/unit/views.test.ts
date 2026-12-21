@@ -19,6 +19,7 @@ const obs: Sample = {
   range: 500,
   lit: true,
 };
+
 const pass: Pass = {
   id: 25544,
   start: { ...obs, az: 305, el: 10, time: 0 },
@@ -31,14 +32,17 @@ describe("Camera travel", () => {
   it("never crosses the globe during a flight to an opposite point", () => {
     const from = globePose(new Vector3(-4, 0, 0));
     const to = orbitPose(obs, "Ahead");
+
     for (let n = 0; n <= 100; n++) {
       const pose = moveCamera(from, to, n / 100);
       expect(pose.eye.length()).toBeGreaterThan(1);
       expect(pose.rotation.length()).toBeCloseTo(1);
     }
+
     expect(moveCamera(from, to, 0)).toBe(from);
     expect(moveCamera(from, to, 1)).toBe(to);
   });
+
   it("centers a chase camera on the craft even for high orbits", () => {
     for (const radius of [1.05, 1.41, 6.6, 20]) {
       const pose = orbitPose({ ...obs, p: [radius, 0, 0] }, "Chase");
@@ -47,12 +51,14 @@ describe("Camera travel", () => {
       expect(pose.eye.length()).toBeGreaterThan(radius);
     }
   });
+
   it("points down at Earth with the top of the frame aligned to the orbit", () => {
     const pose = orbitPose(obs, "Down");
     expect(new Vector3(0, 0, -1).applyQuaternion(pose.rotation).x).toBeCloseTo(-1);
     expect(new Vector3(0, 1, 0).applyQuaternion(pose.rotation).z).toBeCloseTo(-1);
   });
 });
+
 describe("Observer views", () => {
   it("crosses north without turning the long way around", () => {
     expect(relative(2, 358)).toBe(4);
@@ -63,10 +69,12 @@ describe("Observer views", () => {
     expect(sky.y(90)).toBe(20);
     expect(sky.y(0)).toBe(400);
   });
+
   it("keeps east left on a north-up chart and places zenith at center", () => {
     expect(overheadPoint(90, 0, 0, 100)[0]).toBeCloseTo(-100);
     expect(overheadPoint(0, 90, 0, 100)[1]).toBeCloseTo(0);
   });
+
   it("clips the sky arc to the actual viewing window", () => {
     const result = skySegment(
       [
@@ -78,6 +86,7 @@ describe("Observer views", () => {
     );
     expect(result.map((pt) => pt.time)).toEqual([0, 120000, 175000, 180000]);
   });
+
   it("keeps the pass selected across cameras until returning to live", () => {
     setActivePinia(createPinia());
     const s = useTracker();
@@ -95,12 +104,14 @@ describe("Observer views", () => {
     expect(s.passWindow).toBeNull();
     expect(s.live).toBe(true);
   });
+
   it("pauses at either end of a pass without dropping the preview", () => {
     vi.useFakeTimers();
     vi.stubGlobal("document", { hidden: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     setActivePinia(createPinia());
     const s = useTracker();
+
     try {
       s.start();
       s.observe({ lat: 40, lon: -105 });
