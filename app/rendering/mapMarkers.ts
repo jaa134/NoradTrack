@@ -1,6 +1,7 @@
 import { rad } from "../lib/orbit";
 import type { useTracker } from "../stores/tracker";
-import { interpolate, placeCluster, names, type Box } from "./mapLayers";
+import { placeCluster, names, type Box } from "./mapLayers";
+import { frameOffsetSeconds } from "./orbitSamples";
 
 type Projection = {
   w: number;
@@ -54,7 +55,7 @@ export function mapMarkers(ctx: CanvasRenderingContext2D, s: ReturnType<typeof u
 
       const points = s.data.points,
         vel = s.data.velocity;
-      const dt = interpolate(s.data.time, s.time, s.rate);
+      const dt = frameOffsetSeconds(s.data.time, s.time, s.rate);
 
       ctx.fillStyle = light ? "#142d5ebb" : dense ? (s.detail && !s.focusHint ? "#c8e8fc64" : "#d4ebfb95") : "#c0ffef";
       const r = dense ? 1.15 : 2.8;

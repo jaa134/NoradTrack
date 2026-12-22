@@ -6,7 +6,8 @@ import { compass, frame, illumination, normal, parseCatalog, rad, sample } from 
 import { assess, viewingTarget } from "../../app/lib/planner";
 import { hour, opticallyPossible } from "../../app/lib/passes";
 import { overhead } from "../../app/lib/radar";
-import { horizonLine, trailTint } from "../../app/rendering/mapLayers";
+import { horizonLine } from "../../app/rendering/mapLayers";
+import { trailTint } from "../../app/rendering/orbitSamples";
 import { positionStream } from "../../app/lib/positions";
 import { orbitalAxes } from "../../app/rendering/orbitLayers";
 import { useTracker } from "../../app/stores/tracker";

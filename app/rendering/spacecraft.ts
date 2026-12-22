@@ -169,11 +169,7 @@ export function makeSpacecraft(model: Model = "Satellite") {
 
   const combined = mergeGeometries(pieces)!;
   pieces.forEach((piece) => piece.dispose());
-  const ship = new T.Mesh(
-    combined,
-    new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.24, roughness: 0.49 }),
-  );
-  ship.scale.setScalar(0.000009);
-  ship.visible = false;
-  return ship;
+
+  const material = new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.24, roughness: 0.49 });
+  return new T.Mesh(combined, material);
 }

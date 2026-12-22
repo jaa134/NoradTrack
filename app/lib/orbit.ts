@@ -190,10 +190,11 @@ export function dot(a: XYZ, b: XYZ) {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-// Angular discs from the spacecraft. Their outlines bound the partial eclipse.
-// Signed angular distance of the solar centre from Earth's limb.
-const solarRadius = 0.0046;
+// Apparent angular radius of the Sun in radians, shared by the orbital
+// calculations, shadow overlay and solar disc renderer.
+export const solarAngularRadius = 0.0046;
 
+// Signed angular distance of the solar center from Earth's limb.
 function solarClearance(p: XYZ, sun: XYZ) {
   const along = dot(p, sun);
   if (along >= 0) return Math.PI / 2;
@@ -203,12 +204,12 @@ function solarClearance(p: XYZ, sun: XYZ) {
 
 export function illumination(p: XYZ, sun: XYZ) {
   const gap = solarClearance(p, sun);
-  return gap < -solarRadius ? "Umbra" : gap < solarRadius ? "Penumbra" : "Sunlit";
+  return gap < -solarAngularRadius ? "Umbra" : gap < solarAngularRadius ? "Penumbra" : "Sunlit";
 }
 
 // Approximate the limb as a straight edge across the small solar disc.
 export function sunFraction(p: XYZ, sun: XYZ) {
-  const x = solarClearance(p, sun) / solarRadius;
+  const x = solarClearance(p, sun) / solarAngularRadius;
   if (x <= -1) return 0;
   if (x >= 1) return 1;
   return (Math.acos(-x) + x * Math.sqrt(1 - x * x)) / Math.PI;

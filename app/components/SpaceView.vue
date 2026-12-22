@@ -15,7 +15,8 @@
   import { pointLayer } from "../rendering/pointLayer";
   import { bindSceneInput } from "../rendering/sceneInput";
   import { makeLayers } from "../rendering/orbitLayers";
-  import { makeSpacecraft, modelFor } from "../rendering/spacecraft";
+  import { modelFor } from "../rendering/spacecraft";
+  import { createChaseModel } from "../rendering/chase";
   import { makeSpace } from "../rendering/space";
   import { moonAt } from "../lib/sky";
   import { globePose, type Lens } from "../rendering/camera";
@@ -124,25 +125,12 @@
     const keyLight = new T.DirectionalLight(0xfff5e2, 3.3);
     const fillLight = new T.AmbientLight(0xe3efff, 1.2);
 
-    let currentModel = model.value;
-    let ship = makeSpacecraft(currentModel);
-
-    function refreshModel() {
-      if (model.value === currentModel) return ship;
-      scene.remove(ship);
-      ship.geometry.dispose();
-      ship.material.dispose();
-      currentModel = model.value;
-      ship = makeSpacecraft(currentModel);
-      scene.add(ship);
-      return ship;
-    }
-
+    const chase = createChaseModel(scene, keyLight);
     const spaceScene = renderer ? makeSpace(scene, moonMap, s) : null;
-    scene.add(ship, keyLight, fillLight);
+    scene.add(keyLight, fillLight);
+
     const cloud = pointLayer(scene, s);
-    const layers = makeLayers(scene, s),
-      track = layers.path;
+    const layers = makeLayers(scene, s);
 
     const a = new T.Vector3(),
       b = new T.Vector3(),
@@ -159,8 +147,6 @@
       s,
       camera,
       aim,
-      refreshModel,
-      keyLight,
       lunar,
       reduced,
       geoPosition,
@@ -320,21 +306,21 @@
 
       const flight = s.mode === "Ride";
       const showMoon = !!renderer && s.moonFocus && !flight;
-      const touring = s.cinematic ? tour(now, navigation.tourStart) : null;
       keyLight.position.fromArray(sunAt(s.time));
 
-      const pose = touring ? touring.pose : cameraPose(showMoon, flight);
-      navigation.apply(pose, now, flight, showMoon, touring);
+      const touring = s.cinematic;
+      const pose = touring ? tour(now, navigation.tourStart) : cameraPose(showMoon, flight);
+      navigation.apply(pose, now, flight, showMoon);
+
+      const spacecraft = navigation.transitioning ? undefined : pose?.spacecraft;
+      chase.update(spacecraft, model.value, camera.aspect);
 
       const flying = flight && !!s.rate && !s.power && !!s.detail && !!renderer;
       if ((touring || flying) && !reduced.matches && !document.hidden) request();
 
-      ship.visible = (touring?.chase || (flight && s.lens === "Chase")) && !!pose && !navigation.transitioning;
-      if (ship.visible) ship.rotateZ(-0.055);
-
       const navigating = moving || navigation.transitioning;
       const adapting = s.earthFX.quality === "Auto" && !light();
-      quality = budgetFor(now, adapting && (navigating || (!!s.rate && flight && !reduced.matches) || !!touring));
+      quality = budgetFor(now, adapting && (navigating || (!!s.rate && flight && !reduced.matches) || touring));
       syncDrawingBuffer();
 
       const planet = s.style === "Earth" && !showMoon;
@@ -351,7 +337,6 @@
 
       const showOrbits = !flight && !touring && !showMoon && !s.polarFocus;
       layers.update(showOrbits, keyLight.position);
-      track.visible = showOrbits && s.showPath && s.path.length > 1;
       cloud.render(width, renderer?.getPixelRatio() ?? 1, showOrbits);
 
       if (renderer) renderer.render(scene, camera);
@@ -376,15 +361,9 @@
       request();
     }
 
-    function drawPath() {
-      layers.rebuild();
-      request();
-    }
-
     const ro = new ResizeObserver(measureViewport);
     ro.observe(canvas);
     measureViewport();
-    drawPath();
     positions();
 
     const effects = [
@@ -392,15 +371,8 @@
       watch([() => s.style, () => s.showClouds, () => s.showSun, () => s.earthFX.terrain], assets.loadBase),
       watch(() => s.data, positions),
 
-      watch(
-        () => s.layers,
-        () => {
-          drawPath();
-          layers.formation();
-          request();
-        },
-        { deep: true },
-      ),
+      watch(() => s.layers.formation, layers.formation),
+      watch(() => s.layers, request, { deep: true }),
 
       watch(
         () => s.power,
@@ -430,7 +402,6 @@
         immediate: true,
       }),
 
-      watch(() => s.path, drawPath),
       watch(
         () => s.mask,
         (v) => {
@@ -444,6 +415,7 @@
           () => s.style,
           () => s.mode,
           () => s.place,
+          () => s.path,
           () => s.showPath,
           () => s.showSun,
           () => s.showClouds,

@@ -47,7 +47,7 @@ describe("Camera travel", () => {
     for (const radius of [1.05, 1.41, 6.6, 20]) {
       const pose = orbitPose({ ...obs, p: [radius, 0, 0] }, "Chase");
       const dir = new Vector3(0, 0, -1).applyQuaternion(pose.rotation);
-      expect(dir.dot(pose.hull.clone().sub(pose.eye).normalize())).toBeCloseTo(1);
+      expect(dir.dot(pose.spacecraft!.position.clone().sub(pose.eye).normalize())).toBeCloseTo(1);
       expect(pose.eye.length()).toBeGreaterThan(radius);
     }
   });

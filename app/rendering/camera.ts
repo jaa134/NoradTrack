@@ -3,7 +3,8 @@ import type { Sample } from "../lib/orbit";
 import { R, rad } from "../lib/orbit";
 
 export type Lens = "Ahead" | "Down" | "Chase";
-export type Pose = { eye: Vector3; rotation: Quaternion; fov: number };
+export type SpacecraftPose = { position: Vector3; orientation: Quaternion };
+export type Pose = { eye: Vector3; rotation: Quaternion; fov: number; spacecraft?: SpacecraftPose };
 
 const center = new Vector3(),
   north = new Vector3(0, 1, 0);
@@ -17,7 +18,7 @@ export function globePose(eye: Vector3): Pose {
   return { eye: eye.clone(), rotation: axes(eye, center, north), fov: 42 };
 }
 
-export function orbitPose(pt: Sample, lens: Lens, yaw = 0, pitch = 0, elapsed = 0) {
+export function orbitPose(pt: Sample, lens: Lens, yaw = 0, pitch = 0, elapsed = 0): Pose {
   // A short extrapolation between worker updates. The supplied velocity is inertial
   // in Earth-fixed axes, so turn the position back by the Earth's rotation.
   const eye = new Vector3(...pt.p),
@@ -47,15 +48,22 @@ export function orbitPose(pt: Sample, lens: Lens, yaw = 0, pitch = 0, elapsed = 
   const forward = v.addScaledVector(up, -v.dot(up)).normalize();
   const vehicle = axes(center, forward, up);
 
-  const hull = eye.clone();
   const tilt = Math.min(Math.PI / 2, Math.acos(Math.min(1, 1 / radius)) + 0.135);
   if (lens === "Chase") yaw += 24;
 
-  const rotation = vehicle.clone();
+  const rotation = lens === "Chase" ? vehicle.clone() : vehicle;
   rotation.multiply(new Quaternion().setFromAxisAngle(north, -yaw * rad));
   rotation.multiply(new Quaternion().setFromAxisAngle(small, (lens === "Down" ? -Math.PI / 2 : -tilt) + pitch * rad));
-  if (lens === "Chase") eye.addScaledVector(new Vector3(0, 0, 1).applyQuaternion(rotation), 0.00024);
-  return { eye, rotation, fov: lens === "Down" ? 64 : 55, hull, vehicle };
+
+  const pose: Pose = { eye, rotation, fov: lens === "Down" ? 64 : 55 };
+
+  if (lens === "Chase") {
+    // The craft stays at the orbital position while the camera moves behind it.
+    pose.spacecraft = { position: eye.clone(), orientation: vehicle };
+    eye.addScaledVector(new Vector3(0, 0, 1).applyQuaternion(rotation), 0.00024);
+  }
+
+  return pose;
 }
 
 // Transport each endpoint's orientation into the moving local frame. The

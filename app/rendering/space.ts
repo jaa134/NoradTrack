@@ -1,38 +1,16 @@
 import * as T from "three";
 import { adaptExposure, ambientTarget, apparentSun } from "./atmosphere";
 import { equatorial, moonAt, moonJ2000, skyRotation, stars } from "../lib/sky";
-import { R } from "../lib/orbit";
+import { R, solarAngularRadius } from "../lib/orbit";
+import { sunVisibility } from "./solarDisc";
 import type { useTracker } from "../stores/tracker";
 
 const axis = new T.Vector3(0, 1, 0);
 const forward = new T.Vector3(0, 0, -1);
 
 const moonRadius = 0.2727;
-const solarRadius = 0.0046; // apparent radius in radians
 const solarDistance = 840;
 const haloRadii = 32;
-
-// The depth buffer clips the disc itself. Fade the scattered light with the
-// visible fraction of the disc, so it cannot peek around a foreground body.
-export function sunVisibility(sun: T.Vector3, toBody: T.Vector3, radius: number) {
-  const distance = toBody.length();
-  if (distance <= radius) return 0;
-
-  const separation = Math.acos(T.MathUtils.clamp(sun.dot(toBody) / distance, -1, 1));
-  const angle = Math.asin(radius / distance);
-  if (separation >= angle + solarRadius) return 1;
-  if (separation <= angle - solarRadius) return 0;
-
-  // Overlap of two apparent circles, measured in solar radii.
-  const r = angle / solarRadius,
-    d = separation / solarRadius;
-  if (d <= 1 - r) return 1 - r * r;
-
-  const x = T.MathUtils.clamp((d * d + 1 - r * r) / (2 * d), -1, 1);
-  const y = Math.sqrt(1 - x * x);
-  const overlap = Math.acos(x) + r * r * Math.atan2(y, d - x) - d * y;
-  return T.MathUtils.clamp(1 - overlap / Math.PI, 0, 1);
-}
 
 export const heights = { Low: 550, GPS: 20200, Geostationary: 35786 };
 
@@ -125,7 +103,7 @@ export function makeSpace(scene: T.Scene, texture: T.Texture, tracker: ReturnTyp
     }),
   );
 
-  const extent = solarDistance * Math.tan(solarRadius) * haloRadii;
+  const extent = solarDistance * Math.tan(solarAngularRadius) * haloRadii;
   const visibility = { value: 1 };
   const solar = new T.Mesh(
     new T.PlaneGeometry(2 * extent, 2 * extent),

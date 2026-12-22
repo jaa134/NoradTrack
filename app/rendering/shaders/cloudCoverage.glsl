@@ -1,6 +1,5 @@
 uniform sampler2D weather;
 uniform sampler2D observations;
-uniform highp sampler3D noiseField;
 uniform float observed;
 uniform float drift;
 

@@ -32,9 +32,19 @@ The [architecture notes](architecture.md) explain how the views share state, how
 
 From Fit Earth on desktop, the first zoom step upgrades the global Earth maps to 4K on supported devices. The second enables local tiles. When a grid is too fine for the screen, Globe tries wider tiles before falling back to the global map. Compact screens keep the closer loading threshold.
 
-The [cache](../app/rendering/terrain/cache.ts) limits concurrent requests and discards late images from other grids. [Texture layers](../app/rendering/terrain/layers.ts) store 900 × 900 tiles and fade them in independently of camera movement. Each grid numbers tiles from zero, so a grid change invalidates all layer IDs.
+The [cache](../app/rendering/terrain/cache.ts) limits concurrent requests and discards late images from other grids. The [texture layers](../app/rendering/terrain/layers.ts) upload 900 × 900 tiles to a fixed array. The [slot tables](../app/rendering/terrain/slots.ts) track which layers belong to the current and previous zoom levels. Each grid numbers tiles from zero, so look up IDs within their own grid. Keep the previous level visible while its replacements load. If a replacement needs its parent’s slot, show it at full opacity in the same frame.
+
+Globe and Map share [orbit colors and frame timing](../app/rendering/orbitSamples.ts). The [selected orbit](../app/rendering/orbitTrail.ts) reuses its geometry when the number of samples stays the same. Its opacity follows the simulation clock, including during rewind.
 
 The [globe](../app/rendering/globe.ts) and [aurora](../app/rendering/aurora.ts) load their [GLSL shaders](../app/rendering/shaders) at build time. Flat clouds, cloud shadows and volumetric clouds share [cloud coverage sampling](../app/rendering/shaders/cloudCoverage.glsl). Keep the longitude gradients continuous at 180° and run the [antimeridian regression test](../tests/quality/visual.spec.ts) after changing texture sampling.
+
+The [city lights shader](../app/rendering/shaders/cityLights.glsl) samples two mip levels of the global night map. The surface halo crosses tile boundaries and fades at close range. Local tiles still supply the sharp lights underneath. Light reaching the clouds comes from a fixed area of ground, independent of zoom.
+
+The [ocean reflection](../app/rendering/shaders/ocean.glsl) estimates water coverage from the surface colors and reuses the cloud noise texture. The ripples follow Earth coordinates and fade below pixel size.
+
+The [camera](../app/rendering/viewpoint.ts) supplies a spacecraft pose only for Chase. The [Chase renderer](../app/rendering/chase.ts) builds the model on demand and reuses it until the model changes. Both the spacecraft and the [solar halo](../app/rendering/space.ts) use the [visible fraction of the Sun](../app/rendering/solarDisc.ts), each from its own position.
+
+The [cloud lighting shader](../app/rendering/shaders/cloudLight.glsl) estimates where Earth blocks grazing sunlight. Volumetric clouds use the height of each sample already taken along the ray. Flat clouds estimate height from coverage.
 
 The aurora draws two curtains per hemisphere in a single instanced mesh. In the [vertex shader](../app/rendering/shaders/aurora.vert.glsl), `minimumSectorStrength` controls the dim side of each oval before daylight and local activity affect its brightness.
 

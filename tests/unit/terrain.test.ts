@@ -3,7 +3,8 @@ import { ImageLoader, PerspectiveCamera } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { normal } from "../../app/lib/orbit";
 import { createTerrainCache, type TerrainCache } from "../../app/rendering/terrain/cache";
-import { tileGrid, tileIndex, tileSpans } from "../../app/rendering/terrain/grid";
+import { tileGrid, tileIndex, tilesOverlap, tileSpans } from "../../app/rendering/terrain/grid";
+import { createTileLayers } from "../../app/rendering/terrain/layers";
 import { createTileSelector } from "../../app/rendering/terrain/selection";
 import { textureURL, tileURL } from "../../app/rendering/texturePaths";
 
@@ -20,6 +21,16 @@ afterEach(() => {
 });
 
 describe("Terrain grids", () => {
+  it("matches geographic coverage across zoom levels even when tile IDs repeat", () => {
+    const native = tileIndex(179, -39);
+    const overview = tileIndex(179, -39, 8);
+
+    expect(tilesOverlap(native, 1, overview, 8)).toBe(true);
+    expect(tilesOverlap(overview, 8, native, 1)).toBe(true);
+    expect(tilesOverlap(overview, 8, tileIndex(-179, -39), 1)).toBe(false);
+    expect(tilesOverlap(101, 1, 101, 2)).toBe(false);
+  });
+
   it("wraps at the antimeridian and keeps each pole within the grid", () => {
     expect(tileIndex(-180, 90)).toBe(0);
     expect(tileIndex(180, 90)).toBe(0);
@@ -316,6 +327,108 @@ describe("Terrain cache", () => {
     overview.resolve(image);
     await vi.advanceTimersByTimeAsync(0);
     expect(texture.version).toBe(version);
+  });
+
+  it("keeps the overview during a zoom, reuses it on reversal and retires it after the fade", async () => {
+    const globe = new PerspectiveCamera(42, 1450 / 878, 0.001, 50);
+    globe.position.set(...normal({ lon: -93, lat: 29 })).multiplyScalar(1.306);
+    globe.lookAt(0, 0, 0);
+
+    const view = { ...frame, fullViewport: true, budget: 9, viewportHeight: 878 };
+    const load = vi.spyOn(ImageLoader.prototype, "loadAsync").mockResolvedValue({} as HTMLImageElement);
+    const { tileSlots, previousSlots, previousGridSize } = tiles.uniforms;
+
+    tiles.update(globe, view);
+    await vi.advanceTimersByTimeAsync(240);
+    tiles.update(globe, { ...view, reducedMotion: true });
+    const overview = tileSlots.value.map((slot) => slot.toArray());
+    const texture = tiles.uniforms.tiles.value;
+    load.mockClear();
+
+    globe.position.setLength(1.032);
+    tiles.update(globe, view);
+    expect(previousGridSize.value.toArray()).toEqual([24, 12]);
+    expect(previousSlots.value.map((slot) => slot.toArray())).toEqual(overview);
+    expect(tileSlots.value.every((slot) => slot.x === -1)).toBe(true);
+
+    globe.position.setLength(1.306);
+    tiles.update(globe, view);
+    await vi.advanceTimersByTimeAsync(240);
+    expect(load).not.toHaveBeenCalled();
+    expect(tileSlots.value.map((slot) => slot.toArray())).toEqual(overview);
+
+    globe.position.setLength(1.032);
+    tiles.update(globe, view);
+    await vi.advanceTimersByTimeAsync(240);
+    const now = performance.now();
+    tiles.update(globe, { ...view, now: now + 180 });
+    expect(previousSlots.value.some((slot) => slot.x === 101)).toBe(true);
+    expect(tileSlots.value.some((slot) => slot.y === 0.5)).toBe(true);
+
+    tiles.update(globe, { ...view, now: now + 360 });
+    expect(previousGridSize.value.x).toBe(0);
+    expect(previousSlots.value.every((slot) => slot.x === -1)).toBe(true);
+    expect(tiles.uniforms.tiles.value).toBe(texture);
+  });
+
+  it("restores the last visible grid when a zoom skips an unloaded level and reverses", () => {
+    const layers = createTileLayers();
+    layers.configure(2, 4);
+    layers.upload({} as HTMLImageElement, 0, [0]);
+    layers.fadeIn(0, true, [0]);
+    const texture = layers.uniforms.tiles.value;
+    const version = texture.version;
+
+    layers.configure(2, 2);
+    layers.configure(2, 1);
+    expect(layers.hasFallback(0)).toBe(true);
+    expect(layers.hasFallback(4)).toBe(false);
+    expect(layers.isLoaded(0)).toBe(false);
+
+    layers.configure(2, 4);
+    expect(layers.isLoaded(0)).toBe(true);
+    expect(layers.uniforms.previousGridSize.value.x).toBe(0);
+    expect(layers.uniforms.tiles.value).toBe(texture);
+    expect(texture.version).toBe(version);
+    layers.dispose();
+  });
+
+  it("reports the retained overview when detail downloads fail during a zoom", async () => {
+    const globe = new PerspectiveCamera(42, 1450 / 878, 0.001, 50);
+    globe.position.set(...normal({ lon: -93, lat: 29 })).multiplyScalar(1.306);
+    globe.lookAt(0, 0, 0);
+
+    const view = { ...frame, fullViewport: true, budget: 9, viewportHeight: 878, reducedMotion: true };
+    const load = vi.spyOn(ImageLoader.prototype, "loadAsync").mockResolvedValue({} as HTMLImageElement);
+    tiles.update(globe, view);
+    await vi.advanceTimersByTimeAsync(240);
+    tiles.update(globe, view);
+
+    load.mockRejectedValue(new Error("offline"));
+    globe.position.setLength(1.032);
+    tiles.update(globe, view);
+    await vi.advanceTimersByTimeAsync(240);
+    expect(tiles.update(globe, view)).toMatch(/previous zoom level/);
+  });
+
+  it("protects the last parent tile in a full cache until both replacements arrive", () => {
+    const layers = createTileLayers();
+    const image = {} as HTMLImageElement;
+    layers.configure(2, 2);
+    layers.upload(image, 0, [0, 1]);
+    layers.upload(image, 1, [0, 1]);
+    layers.fadeIn(0, true, [0, 1]);
+
+    layers.configure(2, 1);
+    layers.upload(image, 0, [0, 1]);
+    expect(layers.uniforms.previousSlots.value[0]!.x).toBe(0);
+    expect(layers.uniforms.tileSlots.value[1]!.x).toBe(0);
+
+    layers.upload(image, 1, [0, 1]);
+    expect(layers.uniforms.tileSlots.value.slice(0, 2).every((slot) => slot.y === 1)).toBe(true);
+    expect(layers.uniforms.previousGridSize.value.x).toBe(0);
+    expect(layers.uniforms.tiles.value.image.depth).toBe(2);
+    layers.dispose();
   });
 
   it("keeps the global map available without a request loop when local tiles fail", async () => {

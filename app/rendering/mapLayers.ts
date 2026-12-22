@@ -201,17 +201,6 @@ export function horizonLine(point: Sample): Place[] {
   });
 }
 
-export function trailTint(pt: Sample, mode: string) {
-  if (mode === "Solid") return "#77f6d7";
-  if (mode === "Altitude") return pt.height < 2000 ? "#69ecde" : pt.height < 30000 ? "#9cb8ff" : "#ffad9d";
-  return pt.lit ? "#ffd28a" : "#8897ff";
-}
-
-export function interpolate(frame: number, time: number, rate: number) {
-  const dt = (time - frame) / 1000;
-  return rate && Math.abs(dt) <= Math.max(4, Math.abs(rate) * 0.4) ? dt : 0;
-}
-
 // Try both sides of the anchor before moving a label above or below it.
 // Reserve the exact footprint for later cluster and geography placement.
 export function pinLabel(x: number, y: number, width: number, w: number, h: number, boxes: Box[]) {

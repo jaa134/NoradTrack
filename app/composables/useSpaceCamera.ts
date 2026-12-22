@@ -97,13 +97,7 @@ export function useSpaceCamera(
     request();
   }
 
-  function apply(
-    pose: Pose | null,
-    now: number,
-    flight: boolean,
-    showMoon: boolean,
-    touring: { chase: boolean } | null,
-  ) {
+  function apply(pose: Pose | null, now: number, flight: boolean, showMoon: boolean) {
     if (pose) {
       if (flight !== isRide) {
         isRide = flight;
@@ -119,8 +113,7 @@ export function useSpaceCamera(
       camera.position.copy(current.eye);
       camera.quaternion.copy(current.rotation);
 
-      const near =
-        touring?.chase || (flight && s.lens === "Chase") ? 0.00001 : camera.position.length() > 100 ? 0.5 : 0.0009;
+      const near = pose.spacecraft ? 0.00001 : camera.position.length() > 100 ? 0.5 : 0.0009;
 
       if (camera.fov !== current.fov || near !== camera.near) {
         camera.near = near;
@@ -131,7 +124,7 @@ export function useSpaceCamera(
       if (t >= 1) {
         const done = !!transition;
         transition = null;
-        controls.enabled = !flight && !showMoon && !s.polarFocus && !touring;
+        controls.enabled = !flight && !showMoon && !s.polarFocus && !s.cinematic;
         if (controls.enabled && done) controls.update();
       } else request();
     }

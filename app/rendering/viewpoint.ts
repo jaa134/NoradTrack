@@ -4,12 +4,14 @@ import { skyRotation, type moonAt } from "../lib/sky";
 import type { useTracker } from "../stores/tracker";
 import { globePose, orbitPose, moveCamera, type Pose, type Lens } from "./camera";
 
+const north = new T.Vector3(0, 1, 0);
+const shotSeconds = 15;
+const transitionSeconds = 5;
+
 export function createViewpoint({
   s,
   camera,
   aim,
-  refreshModel,
-  keyLight,
   lunar,
   reduced,
   geoPosition,
@@ -18,8 +20,6 @@ export function createViewpoint({
   s: ReturnType<typeof useTracker>;
   camera: T.PerspectiveCamera;
   aim: Ref<{ yaw: number; pitch: number }>;
-  refreshModel: () => T.Object3D;
-  keyLight: T.DirectionalLight;
   lunar: Ref<ReturnType<typeof moonAt>>;
   reduced: MediaQueryList;
   geoPosition: T.Vector3;
@@ -32,45 +32,51 @@ export function createViewpoint({
     // Anchor the camera to simulated time, independent of worker latency.
     const delay = T.MathUtils.clamp(Date.now() - s.now, 0, 150);
     const elapsed = s.rate ? (s.time + delay * s.rate - detail.time) / 1000 : 0;
-    const pose = orbitPose(detail, lens, yaw, pitch, elapsed);
-
-    const ship = refreshModel();
-    ship.position.copy(pose.hull);
-    ship.quaternion.copy(pose.vehicle);
-    ship.scale.setScalar(0.0000105 * Math.min(1, camera.aspect * 1.06));
-    keyLight.intensity = detail.lit ? 3.4 : 0.32;
-    return pose;
+    return orbitPose(detail, lens, yaw, pitch, elapsed);
   }
 
   function lunarPose(): Pose {
     const moon = lunar.value.pos.clone().applyMatrix4(skyRotation(s.time));
     const eye = moon.clone().setLength(moon.length() - 1.18);
-    const rotation = new T.Quaternion().setFromRotationMatrix(
-      new T.Matrix4().lookAt(eye, moon, new T.Vector3(0, 1, 0)),
-    );
+    const rotation = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(eye, moon, north));
     return { eye, rotation, fov: Math.max(43, (2 * Math.atan(0.34 / camera.aspect) * 180) / Math.PI) };
   }
 
-  function tour(now: number, tourStart: number) {
-    const sec = ((now - tourStart) / 1000) % 60;
-    const t = reduced.matches ? Math.floor(sec / 15) * 15 : sec;
+  function tourGlobe(seconds: number) {
+    const eye = geoPosition
+      .clone()
+      .setLength(3.4 / Math.min(1, camera.aspect))
+      .applyAxisAngle(north, (seconds * Math.PI) / 30);
 
-    const globe = globePose(
-      geoPosition
-        .clone()
-        .setLength(3.4 / Math.min(1, camera.aspect))
-        .applyAxisAngle(new T.Vector3(0, 1, 0), (t * Math.PI) / 30),
-    );
+    return globePose(eye);
+  }
 
-    const chase = flightPose("Chase", reduced.matches ? 0 : Math.sin(t * 0.18) * 28, 0);
-    if (!chase || !canTour) return { pose: globe, chase: false };
-    const ahead = flightPose("Ahead", reduced.matches ? 0 : Math.cos(t * 0.15) * 32, 0)!;
-    const moon = lunarPose();
+  function tourShot(index: number, seconds: number): Pose {
+    switch (index) {
+      case 1:
+        return flightPose("Chase", reduced.matches ? 0 : Math.sin(seconds * 0.18) * 28, 0)!;
+      case 2:
+        return flightPose("Ahead", reduced.matches ? 0 : Math.cos(seconds * 0.15) * 32, 0)!;
+      case 3:
+        return lunarPose();
+      default:
+        return tourGlobe(seconds);
+    }
+  }
 
-    const poses = [globe, chase, ahead, moon, globe];
-    const i = Math.min(3, Math.floor(t / 15));
-    const amount = reduced.matches ? 0 : Math.max(0, (t - 15 * i - 10) / 5);
-    return { pose: moveCamera(poses[i]!, poses[i + 1]!, amount), chase: i === 1 && amount === 0 };
+  function tour(now: number, tourStart: number): Pose {
+    const elapsed = ((now - tourStart) / 1000) % (4 * shotSeconds);
+    const index = Math.floor(elapsed / shotSeconds);
+    const seconds = reduced.matches ? index * shotSeconds : elapsed;
+    if (!canTour || !s.detail) return tourGlobe(seconds);
+
+    // Compute the next shot only during the move between the two cameras.
+    const current = tourShot(index, seconds);
+    const remaining = (index + 1) * shotSeconds - seconds;
+    if (remaining >= transitionSeconds) return current;
+
+    const next = tourShot(index + 1, seconds);
+    return moveCamera(current, next, 1 - remaining / transitionSeconds);
   }
 
   return { flightPose, lunarPose, tour };

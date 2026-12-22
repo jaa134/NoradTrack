@@ -107,15 +107,18 @@ export function createTerrainCache(requestFrame: () => void) {
   function status() {
     if (!wanted.length) return "";
     if (wanted.some(layers.isLoaded)) return label;
-    if (wanted.every((id) => failed.has(id))) return "Using the global map. Local imagery is unavailable.";
-    return "Loading local imagery…";
+    if (!wanted.every((id) => failed.has(id))) return "Loading local imagery…";
+
+    return wanted.some(layers.hasFallback)
+      ? "Using the previous zoom level. Local imagery is unavailable."
+      : "Using the global map. Local imagery is unavailable.";
   }
 
   function update(camera: PerspectiveCamera, frame: TerrainFrame) {
     const selection = selectTiles(camera, frame);
     updateSelection(selection.ids, selection.span, frame.budget);
 
-    if (layers.fadeIn(frame.now, frame.reducedMotion)) requestFrame();
+    if (layers.fadeIn(frame.now, frame.reducedMotion, wanted)) requestFrame();
     return status();
   }
 

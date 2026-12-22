@@ -9,7 +9,8 @@
   import { mapExtent, mapProjection } from "../rendering/basemap/grid";
   import { createBasemap, mapStyles } from "../rendering/basemap/layers";
   import { frameScheduler } from "../rendering/frameScheduler";
-  import { pinLabel, horizonLine, shadeMap, trailTint } from "../rendering/mapLayers";
+  import { pinLabel, horizonLine, shadeMap } from "../rendering/mapLayers";
+  import { trailTint } from "../rendering/orbitSamples";
   import { mapMarkers } from "../rendering/mapMarkers";
   import { narrowWidth } from "../rendering/viewport";
   import { useTracker } from "../stores/tracker";

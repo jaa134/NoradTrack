@@ -1,15 +1,10 @@
 varying vec2 st;
-varying vec3 world;
 
 uniform sampler2D atlas;
 uniform sampler2D heightMap;
-uniform vec3 sunDirection;
 uniform float relief;
-uniform float cloudAmount;
 uniform float volume;
 uniform float technical;
-uniform float lighting;
-uniform float atmosphere;
 
 vec3 terrainNormal(vec3 normal) {
   if (relief == 0.0) return normal;
@@ -26,20 +21,21 @@ vec3 terrainNormal(vec3 normal) {
 
 vec3 daylightColor(vec3 land, vec3 normal, vec3 eye) {
   float incidence = mix(0.7, dot(sunDirection, terrainNormal(normal)), lighting);
-  float water = smoothstep(0.02, 0.23, land.b - land.r);
-  float glint = pow(max(0.0, dot(reflect(-sunDirection, normal), eye)), 60.0) * lighting * water;
-
   vec3 lit = land * (0.52 + 0.63 * max(0.0, incidence)) + vec3(0.008, 0.025, 0.044);
-  return lit + glint * vec3(0.4, 0.36, 0.27);
+  return lit + oceanReflection(land, normal, eye);
 }
 
-vec3 nightColor(vec3 land, float lights) {
+vec3 nightColor(vec3 land, float lights, float dayAmount) {
+  if (dayAmount >= 1.0) return vec3(0.0);
+
   vec3 dark = vec3(0.004, 0.012, 0.028) + land * vec3(0.10, 0.13, 0.19);
-  vec3 glow = mix(vec3(1.32, 0.70, 0.29), vec3(1.15, 0.90, 0.60), smoothstep(0.1, 1.0, lights));
-  return dark + lights * glow;
+  vec3 lightColor = mix(vec3(1.32, 0.70, 0.29), vec3(1.15, 0.90, 0.60), smoothstep(0.1, 1.0, lights));
+  vec3 glow = vec3(0.31, 0.145, 0.045) * surfaceGlow(st, lights, length(cameraPosition - world));
+
+  return dark + lights * lightColor + glow;
 }
 
-void applyClouds(vec3 normal, float sun, float dayAmount, inout vec3 lit, inout vec3 dark) {
+void applyCloudLayer(vec3 normal, float sun, float dayAmount, inout vec3 lit, inout vec3 dark) {
   vec3 shadowPosition = normalize(normal + sunDirection * (0.00149 / max(0.105, sun)));
   float shade = sampleCloudCoverage(cloudUV(shadowPosition));
   lit *= 1.0 - 0.48 * shade * cloudAmount * lighting;
@@ -50,7 +46,14 @@ void applyClouds(vec3 normal, float sun, float dayAmount, inout vec3 lit, inout 
   float amount = sampleCloudCoverage(st);
   vec3 vapor = vec3(0.9, 0.94, 1.0) * (0.51 + 0.63 * max(0.0, sun));
   lit = mix(lit, vapor, amount * cloudAmount);
-  dark = mix(dark, vec3(0.07, 0.11, 0.18), amount * cloudAmount * 0.74);
+
+  vec3 nightCloud = vec3(0.07, 0.11, 0.18) + cloudCityLight(st, dayAmount, amount);
+  dark = mix(dark, nightCloud, amount * cloudAmount * 0.74);
+
+  // Approximate the cloud top from coverage when there is no volume pass.
+  float estimatedHeight = 0.18 + 0.59 * amount;
+  float sunlitTops = sunlitTopWeight(estimatedHeight, cloudShadowHeight(sun));
+  dark += cloudSunset(sun, sunlitTops) * amount * cloudAmount * atmosphere;
 
   vec3 flash = lightning(st, amount, dayAmount);
   float opacity = amount * cloudAmount * (0.62 + 0.38 * flash.b);
@@ -89,8 +92,9 @@ void main() {
 
   vec4 surface = sampleSurface(st);
   vec3 lit = daylightColor(surface.rgb, normal, eye);
-  vec3 dark = nightColor(surface.rgb, surface.a);
-  if (cloudAmount > 0.0) applyClouds(normal, sun, dayAmount, lit, dark);
+  vec3 dark = nightColor(surface.rgb, surface.a, dayAmount);
+
+  if (cloudAmount > 0.0) applyCloudLayer(normal, sun, dayAmount, lit, dark);
 
   vec3 color = mix(dark, lit, dayAmount);
   if (atmosphere > 0.5) color = applyAtmosphere(color, eye, rim, sun, dayAmount);

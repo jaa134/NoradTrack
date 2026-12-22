@@ -1,11 +1,11 @@
 import * as T from "three";
-import { trailTint, interpolate } from "./mapLayers";
+import { frameOffsetSeconds } from "./orbitSamples";
+import { createOrbitTrail } from "./orbitTrail";
 import type { useTracker } from "../stores/tracker";
-import type { Sample } from "../lib/orbit";
+import { solarAngularRadius, type Sample } from "../lib/orbit";
 
 type Tracker = ReturnType<typeof useTracker>;
 const up = new T.Vector3(0, 1, 0);
-const angle = 0.0046;
 
 export function orbitalAxes(point: Sample) {
   const r = new T.Vector3(...point.p);
@@ -19,13 +19,11 @@ export function makeLayers(scene: T.Scene, s: Tracker) {
   const group = new T.Group();
   const material = (color: number, opacity: number) =>
     new T.MeshBasicMaterial({ color, opacity, side: T.DoubleSide, depthWrite: false, transparent: true });
-  const path = new T.Line(
-    new T.BufferGeometry(),
-    new T.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.96 }),
-  );
-  path.frustumCulled = false;
-  const plane = new T.Group(),
-    eclipse = new T.Group();
+
+  const trail = createOrbitTrail();
+  const shadowDirection = new T.Vector3();
+  const plane = new T.Group();
+  const eclipse = new T.Group();
 
   const planeCircle = (color: number) => {
     const line = new T.LineLoop(
@@ -40,21 +38,24 @@ export function makeLayers(scene: T.Scene, s: Tracker) {
     return line;
   };
 
-  const equator = planeCircle(0x60e4ff),
-    orbit = planeCircle(0xff94c4);
+  const equator = planeCircle(0x60e4ff);
+  const orbit = planeCircle(0xff94c4);
   const sheet = new T.Mesh(new T.CircleGeometry(1, 128).rotateX(-Math.PI / 2), material(0xf577b6, 0.065));
   const node = new T.Mesh(new T.SphereGeometry(0.014, 16, 12), material(0xffb4d6, 1));
   plane.add(equator, orbit, sheet, node);
+
   const depth = 6;
+  const radiusChange = depth * Math.tan(solarAngularRadius);
 
   for (const outer of [true, false]) {
-    const r = 1 + depth * Math.tan(outer ? angle : -angle);
+    const r = 1 + (outer ? radiusChange : -radiusChange);
     const cone = new T.Mesh(
       new T.CylinderGeometry(r, 1, depth, 96, 1, true),
       material(outer ? 0x8c9dfe : 0x21184b, outer ? 0.105 : 0.28),
     );
     cone.position.y = depth / 2;
     eclipse.add(cone);
+
     const rim = planeCircle(outer ? 0x9bcbff : 0x9674e7);
     rim.scale.setScalar(r);
     rim.position.y = depth;
@@ -65,31 +66,21 @@ export function makeLayers(scene: T.Scene, s: Tracker) {
   // ArrowHelper shares static geometry. Own our copies for per-view disposal.
   vector.line.geometry = vector.line.geometry.clone();
   vector.cone.geometry = vector.cone.geometry.clone();
+
   const links = new T.LineSegments(
     new T.BufferGeometry(),
     new T.LineBasicMaterial({ color: 0x8ebdff, transparent: true, opacity: 0.64 }),
   );
   links.frustumCulled = false;
+
   const partners = new T.Points(
     new T.BufferGeometry(),
     new T.PointsMaterial({ color: 0x87cfff, size: 6, sizeAttenuation: false }),
   );
   partners.frustumCulled = false;
+
   group.add(plane, eclipse, vector, links, partners);
-  scene.add(group, path);
-
-  function rebuild() {
-    path.geometry.dispose();
-    const geo = (path.geometry = new T.BufferGeometry().setFromPoints(s.path.map((pt) => new T.Vector3(...pt.p))));
-
-    geo.setAttribute(
-      "color",
-      new T.Float32BufferAttribute(
-        s.path.flatMap((pt) => new T.Color(trailTint(pt, s.layers.color)).toArray()),
-        3,
-      ),
-    );
-  }
+  scene.add(group, trail.line);
 
   function formation() {
     if (!s.layers.formation && !s.companions) return;
@@ -145,9 +136,14 @@ export function makeLayers(scene: T.Scene, s: Tracker) {
 
   function update(show: boolean, sun: T.Vector3) {
     group.visible = show;
+    trail.line.visible = show && s.showPath && s.path.length > 1;
     if (!show) return;
+
+    if (trail.line.visible) trail.update(s.path, s.layers.color, s.time);
+
     eclipse.visible = s.layers.shadow;
-    if (eclipse.visible) eclipse.quaternion.setFromUnitVectors(up, sun.clone().normalize().negate());
+    if (eclipse.visible) eclipse.quaternion.setFromUnitVectors(up, shadowDirection.copy(sun).normalize().negate());
+
     plane.visible = s.layers.plane && !!s.detail;
     vector.visible = s.layers.velocity && !!s.detail;
     partners.visible = links.visible = s.layers.formation && !!s.companions;
@@ -166,8 +162,6 @@ export function makeLayers(scene: T.Scene, s: Tracker) {
   }
 
   return {
-    path,
-    rebuild,
     update,
     formation,
     node: () => (plane.visible && group.visible ? node.position.clone().multiplyScalar(plane.scale.x) : null),
@@ -175,5 +169,5 @@ export function makeLayers(scene: T.Scene, s: Tracker) {
 }
 
 export function drift(s: Tracker) {
-  return s.data && !s.power ? interpolate(s.data.time, s.time, s.rate) : 0;
+  return s.data && !s.power ? frameOffsetSeconds(s.data.time, s.time, s.rate) : 0;
 }

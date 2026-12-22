@@ -4,11 +4,15 @@ import { makeAurora } from "./aurora";
 import { cloudNoise } from "./clouds";
 import { tileBudget, tileGrid } from "./terrain/grid";
 import type { TerrainCache } from "./terrain/cache";
+import cityLights from "./shaders/cityLights.glsl?raw";
+import earthUniforms from "./shaders/earthUniforms.glsl?raw";
 import cloudFragment from "./shaders/clouds.frag.glsl?raw";
 import cloudCoverage from "./shaders/cloudCoverage.glsl?raw";
+import cloudLight from "./shaders/cloudLight.glsl?raw";
 import globeVertex from "./shaders/globe.vert.glsl?raw";
 import globeFragment from "./shaders/globe.frag.glsl?raw";
 import lightning from "./shaders/lightning.glsl?raw";
+import ocean from "./shaders/ocean.glsl?raw";
 import surfaceSampling from "./shaders/surface.glsl?raw";
 
 const shellVertex = `
@@ -19,14 +23,22 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
+// The mesh and both cloud shaders must use the same radii in Earth units.
+const cloudRadii = {
+  CLOUD_BASE_RADIUS: 1.00032,
+  CLOUD_TOP_RADIUS: 1.00235,
+};
+
 const surfaceDefines = {
+  ...cloudRadii,
   TILE_SIZE: tileGrid.tileSize,
   TILE_SLOTS: tileBudget.high,
   MAX_TEXELS_PER_PIXEL: tileGrid.maxTexelsPerPixel,
 };
 
-const volumeFragment = [cloudCoverage, lightning, cloudFragment].join("\n");
-const surfaceFragment = [cloudCoverage, lightning, surfaceSampling, globeFragment].join("\n");
+const sharedLighting = [earthUniforms, cityLights, cloudCoverage, cloudLight, lightning].join("\n");
+const volumeFragment = [sharedLighting, cloudFragment].join("\n");
+const surfaceFragment = [sharedLighting, surfaceSampling, ocean, globeFragment].join("\n");
 
 export function makeGlobe(
   textures: Record<"earth" | "night" | "atlas" | "clouds" | "height", T.Texture>,
@@ -82,9 +94,10 @@ export function makeGlobe(
   );
 
   const clouds = new T.Mesh(
-    new T.SphereGeometry(1.00235, 320, 192),
+    new T.SphereGeometry(cloudRadii.CLOUD_TOP_RADIUS, 320, 192),
     new T.ShaderMaterial({
       uniforms,
+      defines: cloudRadii,
       transparent: true,
       depthWrite: false,
       vertexShader: shellVertex,

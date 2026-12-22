@@ -46,38 +46,45 @@ for (const [label, width, height] of [
   });
 }
 
-async function inspectScene(page: Page, crop: Buffer) {
-  return page.evaluate(async (png) => {
-    const image = new Image();
-    image.src = "data:image/png;base64," + png;
-    await image.decode();
+async function inspectScene(page: Page, crop: Buffer, edgeThreshold = 50) {
+  return page.evaluate(
+    async ({ png, edgeThreshold }) => {
+      const image = new Image();
+      image.src = "data:image/png;base64," + png;
+      await image.decode();
 
-    const { width, height } = image;
-    const context = new OffscreenCanvas(width, height).getContext("2d")!;
-    context.drawImage(image, 0, 0);
+      const { width, height } = image;
+      const context = new OffscreenCanvas(width, height).getContext("2d")!;
+      context.drawImage(image, 0, 0);
 
-    const pixels = context.getImageData(0, 0, width, height).data;
-    const green = (x: number, y: number) => pixels[4 * (y * width + x) + 1]!;
-    let auroraPixels = 0;
-    let brightPixels = 0;
-    let darkSpikes = 0;
-    let sharpEdges = 0;
+      const pixels = context.getImageData(0, 0, width, height).data;
+      const green = (x: number, y: number) => pixels[4 * (y * width + x) + 1]!;
+      let auroraPixels = 0;
+      let warmPixels = 0;
+      let brightPixels = 0;
+      let darkSpikes = 0;
+      let sharpEdges = 0;
 
-    for (let y = 0; y < height; y++) {
-      for (let x = 3; x < width - 3; x++) {
-        const offset = 4 * (y * width + x);
-        const center = green(x, y);
+      for (let y = 0; y < height; y++) {
+        for (let x = 3; x < width - 3; x++) {
+          const offset = 4 * (y * width + x);
+          const center = green(x, y);
 
-        // Green must stand out against both blue ocean and warm city lights.
-        if (center - Math.max(pixels[offset]!, pixels[offset + 2]!) > 10) auroraPixels++;
-        if (center > 100) brightPixels++;
-        if (Math.abs(center - green(x + 1, y)) > 50) sharpEdges++;
-        if (Math.min(green(x - 3, y), green(x + 3, y)) - center > 60) darkSpikes++;
+          // Green must stand out against both blue ocean and warm city lights.
+          const red = pixels[offset]!;
+          const blue = pixels[offset + 2]!;
+          if (center - Math.max(red, blue) > 10) auroraPixels++;
+          if (red > 130 && red > center + 40 && center > blue + 8) warmPixels++;
+          if (center > 100) brightPixels++;
+          if (Math.abs(center - green(x + 1, y)) > edgeThreshold) sharpEdges++;
+          if (Math.min(green(x - 3, y), green(x + 3, y)) - center > 60) darkSpikes++;
+        }
       }
-    }
 
-    return { auroraPixels, brightPixels, darkSpikes, sharpEdges };
-  }, crop.toString("base64"));
+      return { auroraPixels, warmPixels, brightPixels, darkSpikes, sharpEdges };
+    },
+    { png: crop.toString("base64"), edgeThreshold },
+  );
 }
 
 test("Map keeps the Tunisian coastline sharp in all three styles", async ({ page }) => {
@@ -122,6 +129,19 @@ test("Map keeps the Tunisian coastline sharp in all three styles", async ({ page
   }
 });
 
+// These scenes use the same viewport and home pose so the camera drags
+// and pixel samples refer to the same places on every run.
+async function openEarth(page: Page, utc: string, clouds: "clear" | "volumetric") {
+  await page.setViewportSize({ width: 1450, height: 878 });
+
+  await page.addInitScript((clouds) => {
+    const settings = clouds === "clear" ? { clouds: false } : { earthFX: { volume: true, quality: "High" } };
+    localStorage.setItem("noradtrack.preferences.v1", JSON.stringify({ ...settings, path: false }));
+  }, clouds);
+
+  await openTracker(page, `?view=Globe&at=2026-12-19T${utc}.000Z`);
+}
+
 async function frameGlobe(page: Page, dragTo: { x: number; y: number }, zoomSteps: number) {
   const { tap } = controls(page);
   const { width, height } = page.viewportSize()!;
@@ -142,13 +162,7 @@ async function frameGlobe(page: Page, dragTo: { x: number; y: number }, zoomStep
 }
 
 test("Globe keeps city lights sharp on both sides of the Gulf of Mexico", async ({ page }) => {
-  await page.setViewportSize({ width: 1450, height: 878 });
-
-  await page.addInitScript(() => {
-    localStorage.setItem("noradtrack.preferences.v1", JSON.stringify({ clouds: false, path: false }));
-  });
-
-  await openTracker(page, "?view=Globe&at=2026-12-19T06:10:00.000Z");
+  await openEarth(page, "06:10:00", "clear");
 
   // From the home pose this drag centers the camera near 29° N, 93° W.
   await frameGlobe(page, { x: 965, y: 471 }, 4);
@@ -166,6 +180,76 @@ test("Globe keeps city lights sharp on both sides of the Gulf of Mexico", async 
       )
       .toBeGreaterThan(150);
   }
+});
+
+test("Chicago stays sharp during a zoom while the native tiles are pending", async ({ page }) => {
+  await openEarth(page, "06:10:00", "clear");
+  const overview = page.waitForResponse((response) => response.url().endsWith("/surface/2/78.webp"));
+  await frameGlobe(page, { x: 947, y: 519 }, 4);
+  await overview;
+  await page.waitForLoadState("networkidle");
+
+  // Hold the incoming level so a fast local server cannot hide a blurry frame.
+  const gate = Promise.withResolvers<undefined>();
+  const native = /\/surface\/\d+\.webp$/;
+
+  await page.route(native, async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+
+  try {
+    const requested = page.waitForRequest(native);
+    const { tap } = controls(page);
+    await tap("Show controls");
+    await tap("Zoom in");
+    await requested;
+    await tap("Hide controls");
+
+    const crop = await page.screenshot({ clip: { x: 110, y: 90, width: 1120, height: 690 } });
+    expect((await inspectScene(page, crop, 12)).sharpEdges).toBeGreaterThan(2500);
+  } finally {
+    gate.resolve(undefined);
+    await page.unrouteAll({ behavior: "wait" });
+  }
+});
+
+test("the Sun's reflection breaks into ripples over open water", async ({ page }) => {
+  await openEarth(page, "20:10:00", "clear");
+  await frameGlobe(page, { x: 1037, y: 314 }, 4);
+
+  // The reflection here is clear of coastlines. A smooth highlight produces
+  // very few changes between adjacent pixels even when the center is bright.
+  await expect
+    .poll(async () => {
+      const crop = await page.screenshot({ clip: { x: 505, y: 410, width: 216, height: 216 } });
+      return (await inspectScene(page, crop, 4)).sharpEdges;
+    })
+    .toBeGreaterThan(800);
+});
+
+test("clouds over Chicago pick up warm light from the city at night", async ({ page }) => {
+  await openEarth(page, "06:10:00", "volumetric");
+  await frameGlobe(page, { x: 948, y: 519 }, 5);
+  await page.waitForLoadState("networkidle");
+
+  // At this zoom the surface halo is off. The dense cloud bank over the
+  // western shore stays gray unless it receives light from below.
+  const crop = await page.screenshot({ clip: { x: 534, y: 305, width: 366, height: 255 } });
+  expect((await inspectScene(page, crop)).warmPixels).toBeGreaterThan(10_000);
+});
+
+test("high clouds over the South Pacific catch the last sunlight", async ({ page }) => {
+  await openEarth(page, "02:45:00", "volumetric");
+  await frameGlobe(page, { x: 1030, y: 207 }, 4);
+
+  // Open ocean avoids mistaking warm city lights for sunset.
+  await expect
+    .poll(async () => {
+      const crop = await page.screenshot({ clip: { x: 620, y: 0, width: 830, height: 830 } });
+      return (await inspectScene(page, crop)).warmPixels;
+    })
+    .toBeGreaterThan(3000);
 });
 
 test("The Arctic aurora stays visible away from its brighter midnight sector", async ({ page }) => {

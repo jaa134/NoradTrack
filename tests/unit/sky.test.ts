@@ -7,7 +7,8 @@ import { assess, calendarFile, nightWindow, trains, solarHeight } from "../../ap
 import { angles, direction, skyFor, stars } from "../../app/lib/sky";
 import { deviceAxes, manualAxes, turnAxes, viewProjection } from "../../app/lib/pointing";
 import { Vector3 } from "three";
-import { horizonRadius, sunVisibility } from "../../app/rendering/space";
+import { horizonRadius } from "../../app/rendering/space";
+import { sunVisibility } from "../../app/rendering/solarDisc";
 import { makeSpacecraft, modelFor } from "../../app/rendering/spacecraft";
 import { findPasses, nextRise } from "../fixtures/passes";
 
