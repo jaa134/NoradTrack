@@ -33,7 +33,9 @@ const surfaceDefines = {
   ...cloudRadii,
   TILE_SIZE: tileGrid.tileSize,
   TILE_SLOTS: tileBudget.high,
+  FADE_START_TEXELS_PER_PIXEL: tileGrid.fadeStartTexelsPerPixel,
   MAX_TEXELS_PER_PIXEL: tileGrid.maxTexelsPerPixel,
+  HORIZON_ANISOTROPY: tileGrid.horizonAnisotropy,
 };
 
 const sharedLighting = [earthUniforms, cityLights, cloudCoverage, cloudLight, lightning].join("\n");

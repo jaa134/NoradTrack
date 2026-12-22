@@ -285,6 +285,33 @@ test("The Arctic aurora stays visible away from its brighter midnight sector", a
   }).toPass({ timeout: 10_000 });
 });
 
+test("Ride keeps distant city lights sharp without losing foreground detail", async ({ page }) => {
+  await page.setViewportSize({ width: 1450, height: 878 });
+
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "noradtrack.preferences.v1",
+      JSON.stringify({ clouds: false, path: false, earthFX: { quality: "High" } }),
+    );
+  });
+
+  // The ISS is crossing southern England. The bright coastline on the right
+  // is far enough away for native tiles to fade out in the Ahead camera.
+  await openTracker(page, "?view=Ride&sat=25544&at=2026-12-20T05:40:40.000Z");
+  await controls(page).tap("Hide controls");
+
+  async function sharpEdges(x: number, y: number, width: number, height: number) {
+    const crop = await page.screenshot({ clip: { x, y, width, height } });
+    return (await inspectScene(page, crop, 32)).sharpEdges;
+  }
+
+  // Check the thin strip just below the skyline separately. A sharp coast
+  // farther down the screen can otherwise hide blurry lights at the limb.
+  await expect.poll(() => sharpEdges(400, 350, 540, 38)).toBeGreaterThan(200);
+  await expect.poll(() => sharpEdges(1150, 420, 295, 114)).toBeGreaterThan(600);
+  await expect.poll(() => sharpEdges(800, 670, 420, 140)).toBeGreaterThan(1000);
+});
+
 for (const volume of [true, false]) {
   const layer = volume ? "volumetric" : "flat";
 

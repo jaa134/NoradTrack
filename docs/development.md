@@ -28,11 +28,15 @@ The [architecture notes](architecture.md) explain how the views share state, how
 
 ## Earth imagery
 
-[SpaceView](../app/components/SpaceView.vue) chooses rendering quality and updates the scene clock. [Tile selection](../app/rendering/terrain/selection.ts) reuses the last result until the camera, viewport, sampling mode or tile budget changes. Globe samples the entire viewport, including its perimeter, and picks the finest grid that fits the budget. Ride samples the nearby foreground at native resolution.
+[SpaceView](../app/components/SpaceView.vue) chooses rendering quality and updates the scene clock. [Tile selection](../app/rendering/terrain/selection.ts) reuses the last result until the camera, viewport, sampling mode or tile budget changes. Globe samples the entire viewport, including its perimeter, and picks the finest grid that fits the budget.
+
+[Ride](../app/rendering/terrain/rideTiles.ts) shares the budget between native foreground tiles and wider tiles covering 2 × 2 cells. It prioritizes the center, then ranks the remaining tiles by how much detail they add to the area already covered. The shader filters along the viewing direction to preserve detail across the horizon.
 
 From Fit Earth on desktop, the first zoom step upgrades the global Earth maps to 4K on supported devices. The second enables local tiles. When a grid is too fine for the screen, Globe tries wider tiles before falling back to the global map. Compact screens keep the closer loading threshold.
 
-The [cache](../app/rendering/terrain/cache.ts) limits concurrent requests and discards late images from other grids. The [texture layers](../app/rendering/terrain/layers.ts) upload 900 × 900 tiles to a fixed array. The [slot tables](../app/rendering/terrain/slots.ts) track which layers belong to the current and previous zoom levels. Each grid numbers tiles from zero, so look up IDs within their own grid. Keep the previous level visible while its replacements load. If a replacement needs its parent’s slot, show it at full opacity in the same frame.
+The [cache](../app/rendering/terrain/cache.ts) limits concurrent requests and discards late images that no longer match the view. Globe and Ride can reuse the same overview, including an image still downloading.
+
+The [texture layers](../app/rendering/terrain/layers.ts) upload 900 × 900 tiles to a fixed array. The [slot tables](../app/rendering/terrain/slots.ts) track which layers belong to the current and previous zoom levels. Each grid numbers tiles from zero. Ride stores horizon tiles above the native ID range and converts them back to grid IDs for downloads. The previous level stays visible while its replacements load. If a replacement needs its parent’s slot, it appears at full opacity in the same frame.
 
 Globe and Map share [orbit colors and frame timing](../app/rendering/orbitSamples.ts). The [selected orbit](../app/rendering/orbitTrail.ts) reuses its geometry when the number of samples stays the same. Its opacity follows the simulation clock, including during rewind.
 

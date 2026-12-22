@@ -1,10 +1,13 @@
 import * as T from "three";
 import { tileGrid, tileIndex, tileSpans, type TileSpan } from "./grid";
+import { centerFirstSamples, projectSurface } from "./projection";
+import { selectRideTiles } from "./rideTiles";
 
 export interface TileView {
   budget: number;
   viewportHeight: number;
-  fullViewport: boolean;
+  /** Globe selects a uniform resolution. Oblique views can mix two resolutions. */
+  singleGrid: boolean;
 }
 
 interface TileSelection {
@@ -13,82 +16,37 @@ interface TileSelection {
 }
 
 const noTiles: TileSelection = { span: 1, ids: [] };
+const globeSamples = centerFirstSamples(8);
 
-function centerFirstSamples(offsets: number[]) {
-  return offsets
-    .flatMap((x) => offsets.map((y) => ({ x, y })))
-    .sort((a, b) => a.x ** 2 + a.y ** 2 - b.x ** 2 - b.y ** 2);
-}
-
-const nativeOnly = [1] as const;
-const foregroundSamples = centerFirstSamples([0, -0.48, 0.48, -0.91, 0.91]);
-const viewportSamples = centerFirstSamples(Array.from({ length: 17 }, (_, i) => i / 8 - 1));
-
-function tileAlongRay(eye: T.Vector3, ray: T.Vector3, eyeRadiusSquared: number, texelsPerUnit: number, span: TileSpan) {
-  // Intersect the viewing ray with a unit sphere centered at the origin.
-  const projection = -eye.dot(ray);
-  const discriminant = projection * projection - eyeRadiusSquared + 1;
-  if (projection <= 0 || discriminant <= 0) return;
-
-  const incidence = Math.sqrt(discriminant);
-  const range = projection - incidence;
-  const x = eye.x + ray.x * range;
-  const y = eye.y + ray.y * range;
-  const z = eye.z + ray.z * range;
-
-  // Grazing views and converging meridians near the poles shrink the
-  // projected tile. Skip images too small to affect a screen pixel.
-  const scale = Math.min(incidence, Math.sqrt(x * x + z * z));
-  if (range * texelsPerUnit >= tileGrid.maxTexelsPerPixel * scale) return;
-
-  const longitude = T.MathUtils.radToDeg(Math.atan2(-z, x));
-  const latitude = T.MathUtils.radToDeg(Math.asin(y));
-  return tileIndex(longitude, latitude, span);
-}
-
-function selectTiles(camera: T.PerspectiveCamera, view: TileView, ray: T.Vector3): TileSelection {
-  const { budget, viewportHeight, fullViewport } = view;
+function selectTiles(camera: T.PerspectiveCamera, view: TileView): TileSelection {
+  const { budget, viewportHeight, singleGrid } = view;
   if (budget <= 0 || viewportHeight <= 0) return noTiles;
 
-  const eyeRadiusSquared = camera.position.lengthSq();
-  const altitude = Math.sqrt(eyeRadiusSquared) - 1;
-  const halfView = Math.tan(T.MathUtils.degToRad(camera.getEffectiveFOV() / 2));
-  const mosaicWidth = tileGrid.columns * tileGrid.tileSize;
-  const nativeTexelsPerUnit = (halfView * mosaicWidth) / (Math.PI * viewportHeight);
+  const { centerDensity, probe } = projectSurface(camera, viewportHeight, singleGrid);
 
-  // Ride limits the search to the nearby foreground. Globe includes the
-  // perimeter and corners, probing one extra tile to detect overflow.
-  const samples = fullViewport ? viewportSamples : foregroundSamples;
-  const limit = fullViewport ? budget + 1 : budget;
-  const reach = fullViewport ? Infinity : (2 * Math.PI) / (tileGrid.columns * altitude);
-  const halfWidth = Math.min(halfView * camera.aspect, reach);
-  const halfHeight = Math.min(halfView, reach);
+  if (!singleGrid) {
+    if (centerDensity >= tileGrid.maxTexelsPerPixel) return noTiles;
+    return { span: 1, ids: selectRideTiles(budget, probe) };
+  }
 
-  // On Globe, allow for twice the center density near the edges. Otherwise
-  // a fine grid can appear to fit only because its outer tiles faded out.
-  const spans = fullViewport ? tileSpans : nativeOnly;
-  const densityLimit = fullViewport ? tileGrid.maxTexelsPerPixel / 2 : tileGrid.maxTexelsPerPixel;
-
-  for (const span of spans) {
-    const texelsPerUnit = nativeTexelsPerUnit / span;
-    if (altitude * texelsPerUnit >= densityLimit) continue;
+  // On Globe, choose one grid for the entire viewport. Probe one extra
+  // tile to detect overflow and allow for twice the density at the edges.
+  for (const span of tileSpans) {
+    if (centerDensity / span >= tileGrid.maxTexelsPerPixel / 2) continue;
 
     const ids: number[] = [];
 
-    for (const { x, y } of samples) {
-      ray
-        .set(x * halfWidth, y * halfHeight, -1)
-        .normalize()
-        .applyQuaternion(camera.quaternion);
+    for (const { x, y } of globeSamples) {
+      const sample = probe(x, y, span);
+      if (!sample) continue;
 
-      const id = tileAlongRay(camera.position, ray, eyeRadiusSquared, texelsPerUnit, span);
-      if (id === undefined || ids.includes(id)) continue;
+      const id = tileIndex(sample.longitude, sample.latitude, span);
+      if (ids.includes(id)) continue;
 
       ids.push(id);
-      if (ids.length >= limit) break;
+      if (ids.length > budget) break;
     }
 
-    // Choose one grid for the whole screen before requesting any images.
     if (ids.length > 0 && ids.length <= budget) return { span, ids };
   }
 
@@ -100,19 +58,18 @@ function selectTiles(camera: T.PerspectiveCamera, view: TileView, ray: T.Vector3
 export function createTileSelector() {
   const position = new T.Vector3();
   const rotation = new T.Quaternion();
-  const ray = new T.Vector3();
   let previous: (TileView & { aspect: number; fov: number; zoom: number }) | undefined;
   let selection = noTiles;
 
   return (camera: T.PerspectiveCamera, view: TileView) => {
     const { aspect, fov, zoom } = camera;
-    const { budget, viewportHeight, fullViewport } = view;
+    const { budget, viewportHeight, singleGrid } = view;
 
     if (
       previous &&
       previous.budget === budget &&
       previous.viewportHeight === viewportHeight &&
-      previous.fullViewport === fullViewport &&
+      previous.singleGrid === singleGrid &&
       previous.aspect === aspect &&
       previous.fov === fov &&
       previous.zoom === zoom &&
@@ -122,10 +79,10 @@ export function createTileSelector() {
       return selection;
     }
 
-    previous = { budget, viewportHeight, fullViewport, aspect, fov, zoom };
+    previous = { budget, viewportHeight, singleGrid, aspect, fov, zoom };
     position.copy(camera.position);
     rotation.copy(camera.quaternion);
-    selection = selectTiles(camera, view, ray);
+    selection = selectTiles(camera, view);
     return selection;
   };
 }

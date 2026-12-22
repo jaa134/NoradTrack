@@ -5,7 +5,9 @@ export const tileGrid = {
   columns: 48,
   rows: 24,
   tileSize: 900,
+  fadeStartTexelsPerPixel: 2,
   maxTexelsPerPixel: 7,
+  horizonAnisotropy: 4,
 } as const;
 
 export const tileBudget = { compact: 4, high: 9 } as const;
@@ -13,6 +15,32 @@ export const tileBudget = { compact: 4, high: 9 } as const;
 // Each overview covers a square of the original tiles at the same pixel size.
 export const tileSpans = [1, 2, 4, 8] as const;
 export type TileSpan = (typeof tileSpans)[number];
+
+// A key identifies a texture slot's contents. Ride puts the 2 × 2
+// overviews after the native tiles, while Globe uses one grid at a time.
+export const horizonSpan = 2;
+const nativeTileCount = tileGrid.columns * tileGrid.rows;
+
+export function horizonKey(id: number) {
+  return nativeTileCount + id;
+}
+
+export function isHorizonTile(key: number) {
+  return key >= nativeTileCount;
+}
+
+export function tileAddress(key: number, span: TileSpan): { id: number; span: TileSpan } {
+  return isHorizonTile(key) ? { id: key - nativeTileCount, span: horizonSpan } : { id: key, span };
+}
+
+// The same file can be a Globe overview or part of the Ride horizon.
+// A repeated number at any other resolution identifies a different image.
+export function keyOnGrid(key: number, from: TileSpan, to: TileSpan) {
+  if (from === to) return key;
+  if (from === horizonSpan && to === 1) return horizonKey(key);
+  if (to === horizonSpan && isHorizonTile(key)) return key - nativeTileCount;
+  return undefined;
+}
 
 // All grids share the same origin, and each coarser cell contains a whole
 // number of finer cells. Compare IDs only after projecting to the same grid.

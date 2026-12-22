@@ -1,6 +1,6 @@
 import { ImageLoader, type PerspectiveCamera } from "three";
 import { tileURL } from "../texturePaths";
-import { tileGrid, type TileSpan } from "./grid";
+import { horizonSpan, isHorizonTile, keyOnGrid, tileAddress, tileGrid, type TileSpan } from "./grid";
 import { createTileLayers } from "./layers";
 import { createTileSelector, type TileView } from "./selection";
 
@@ -21,8 +21,10 @@ function detailLabel(span: TileSpan) {
   return `High detail · ${width} × ${height} mosaic`;
 }
 
+const horizonLabel = detailLabel(horizonSpan);
+
 function sameTiles(a: readonly number[], b: readonly number[]) {
-  return a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
+  return a === b || (a.length === b.length && a.every((id) => b.includes(id)));
 }
 
 export function createTerrainCache(requestFrame: () => void) {
@@ -40,21 +42,29 @@ export function createTerrainCache(requestFrame: () => void) {
   let settleTimer = 0;
   let disposed = false;
 
-  async function loadTile(id: number, url: string) {
+  function currentKey(key: number, requestedSpan: TileSpan) {
+    if (disposed) return;
+
+    const current = keyOnGrid(key, requestedSpan, span);
+    return current !== undefined && wanted.includes(current) ? current : undefined;
+  }
+
+  async function loadTile(key: number, url: string) {
     const requestedSpan = span;
     pending.add(url);
 
     try {
       const image = await loader.loadAsync(url);
-
-      // A late image can have the right ID but belong to a different grid.
-      if (disposed || span !== requestedSpan || !wanted.includes(id)) return;
+      const id = currentKey(key, requestedSpan);
+      if (id === undefined) return;
 
       layers.upload(image, id, wanted);
       requestFrame();
     } catch {
       // Leave the global map visible and avoid retrying on every frame.
-      if (disposed || span !== requestedSpan) return;
+      const id = currentKey(key, requestedSpan);
+      if (id === undefined) return;
+
       failed.add(id);
       requestFrame();
     } finally {
@@ -70,7 +80,8 @@ export function createTerrainCache(requestFrame: () => void) {
       if (pending.size >= maxDownloads) break;
       if (layers.isLoaded(id) || failed.has(id)) continue;
 
-      const url = tileURL(id, span);
+      const address = tileAddress(id, span);
+      const url = tileURL(address.id, address.span);
       if (!pending.has(url)) void loadTile(id, url);
     }
   }
@@ -81,8 +92,12 @@ export function createTerrainCache(requestFrame: () => void) {
     const gridChanged = span !== nextSpan;
     const storageChanged = capacity !== layers.capacity;
 
-    // Small camera movements inside the same tiles must not restart the timer.
-    if (!storageChanged && !gridChanged && sameTiles(wanted, ids)) return;
+    // A moving camera can reorder priorities without changing coverage.
+    // Keep the latest order without restarting the download timer.
+    if (!storageChanged && !gridChanged && sameTiles(wanted, ids)) {
+      wanted = ids;
+      return;
+    }
 
     if (gridChanged) {
       span = nextSpan;
@@ -90,13 +105,12 @@ export function createTerrainCache(requestFrame: () => void) {
       failed.clear();
     }
 
-    if (storageChanged || gridChanged) layers.configure(capacity, span);
-
     wanted = ids;
-    layers.uniforms.hasLocalTiles.value = wanted.length > 0;
+    layers.configure(capacity, span, wanted);
+
     clearTimeout(settleTimer);
     settleTimer = 0;
-    if (!wanted.length) return;
+    if (wanted.every(layers.isLoaded)) return;
 
     settleTimer = window.setTimeout(() => {
       settleTimer = 0;
@@ -106,7 +120,8 @@ export function createTerrainCache(requestFrame: () => void) {
 
   function status() {
     if (!wanted.length) return "";
-    if (wanted.some(layers.isLoaded)) return label;
+    if (wanted.some((id) => !isHorizonTile(id) && layers.isLoaded(id))) return label;
+    if (layers.uniforms.horizonSpan.value) return horizonLabel;
     if (!wanted.every((id) => failed.has(id))) return "Loading local imagery…";
 
     return wanted.some(layers.hasFallback)

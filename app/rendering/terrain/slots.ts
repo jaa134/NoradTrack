@@ -1,5 +1,15 @@
 import * as T from "three";
-import { tileBudget, tileGrid, tilesOverlap, type TileSpan } from "./grid";
+import {
+  horizonKey,
+  horizonSpan,
+  isHorizonTile,
+  keyOnGrid,
+  tileAddress,
+  tileBudget,
+  tileGrid,
+  tilesOverlap,
+  type TileSpan,
+} from "./grid";
 
 const fadeMs = 360;
 const { columns, rows } = tileGrid;
@@ -31,9 +41,13 @@ export function createTileSlots() {
     uniforms.previousGridSize.value.set(0, 0);
   }
 
+  function releaseIfEmpty() {
+    if (previous.every((entry) => entry.x < 0)) releasePrevious();
+  }
+
   function switchGrid(nextSpan: TileSpan) {
     const reversing = nextSpan === previousSpan;
-    const visible = slots.some((slot) => slot.y > 0);
+    const visible = slots.some((slot) => slot.y > 0 || isHorizonTile(slot.x));
 
     // A fast zoom can skip several levels before the first image arrives.
     // Keep the last visible level while passing through an empty one.
@@ -52,6 +66,13 @@ export function createTileSlots() {
       if (reversing && fallback.x >= 0) {
         current.set(fallback.x, 1);
         fallback.set(-1, 0);
+      } else if (isHorizonTile(current.x)) {
+        // Only the native grid can become the previous zoom level. Keep
+        // shared overviews in place if the new Globe grid can use them.
+        const key = keyOnGrid(current.x, span, nextSpan);
+        if (key === undefined) current.set(-1, 0);
+        else current.set(key, 1);
+        fallback.set(-1, 0);
       } else {
         fallback.copy(current);
         current.set(-1, 0);
@@ -59,22 +80,42 @@ export function createTileSlots() {
     }
 
     if (!visible) releasePrevious();
+    else releaseIfEmpty();
   }
 
-  function configure(budget: number, nextSpan: TileSpan) {
-    if (capacity !== budget) {
-      capacity = budget;
-      clear(slots);
-      releasePrevious();
-    } else if (span !== nextSpan) {
-      switchGrid(nextSpan);
-    } else {
-      return;
+  function reuseOverviews(wanted: readonly number[]) {
+    if (span !== 1 || previousSpan !== horizonSpan) return;
+
+    for (let i = 0; i < capacity; i++) {
+      const fallback = previous[i]!;
+      if (fallback.x < 0) continue;
+
+      const key = horizonKey(fallback.x);
+      if (!wanted.includes(key)) continue;
+
+      slots[i]!.set(key, 1);
+      fallback.set(-1, 0);
     }
 
-    span = nextSpan;
-    uniforms.tileGridSize.value.set(columns / span, rows / span);
-    loadedAt.fill(0);
+    releaseIfEmpty();
+  }
+
+  function configure(budget: number, nextSpan: TileSpan, wanted: readonly number[]) {
+    if (capacity !== budget || span !== nextSpan) {
+      if (capacity !== budget) {
+        capacity = budget;
+        clear(slots);
+        releasePrevious();
+      } else {
+        switchGrid(nextSpan);
+      }
+
+      span = nextSpan;
+      uniforms.tileGridSize.value.set(columns / span, rows / span);
+      loadedAt.fill(0);
+    }
+
+    reuseOverviews(wanted);
   }
 
   function isLoaded(id: number) {
@@ -82,7 +123,9 @@ export function createTileSlots() {
   }
 
   function covers(previousId: number, id: number) {
-    return previousSpan !== undefined && tilesOverlap(previousId, previousSpan, id, span);
+    if (previousSpan === undefined) return false;
+    const next = tileAddress(id, span);
+    return tilesOverlap(previousId, previousSpan, next.id, next.span);
   }
 
   function hasFallback(id: number) {
@@ -139,7 +182,7 @@ export function createTileSlots() {
 
     // Stop scanning an empty grid in the fragment shader, even if some
     // downloads are still pending or never arrive.
-    if (previous.every((entry) => entry.x < 0)) releasePrevious();
+    releaseIfEmpty();
   }
 
   function fadeIn(now: number, reducedMotion: boolean, wanted: readonly number[]) {

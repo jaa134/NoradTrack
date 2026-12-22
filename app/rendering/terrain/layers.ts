@@ -1,5 +1,5 @@
 import * as T from "three";
-import { tileGrid, type TileSpan } from "./grid";
+import { horizonSpan, isHorizonTile, tileGrid, type TileSpan } from "./grid";
 import { createTileSlots } from "./slots";
 
 const { tileSize } = tileGrid;
@@ -29,18 +29,28 @@ function createDecoder() {
 export function createTileLayers() {
   const slots = createTileSlots();
   const tiles = { value: createTexture(0) };
-  const uniforms = { ...slots.uniforms, tiles, hasLocalTiles: { value: false } };
+  const uniforms = {
+    ...slots.uniforms,
+    tiles,
+    hasLocalTiles: { value: false },
+    horizonSpan: { value: 0 },
+  };
 
   let decoder: CanvasRenderingContext2D | undefined;
 
-  function configure(budget: number, span: TileSpan) {
+  function configure(budget: number, span: TileSpan, wanted: readonly number[] = []) {
     if (slots.capacity !== budget) {
       tiles.value.dispose();
       tiles.value = createTexture(budget);
       if (!budget) decoder = undefined;
     }
 
-    slots.configure(budget, span);
+    slots.configure(budget, span, wanted);
+    uniforms.hasLocalTiles.value = wanted.length > 0;
+
+    // Pending or failed overviews must not change how native edges blend.
+    const hasHorizon = wanted.some((key) => isHorizonTile(key) && slots.isLoaded(key));
+    uniforms.horizonSpan.value = hasHorizon ? horizonSpan : 0;
   }
 
   function upload(image: HTMLImageElement, id: number, wanted: readonly number[]) {
@@ -58,6 +68,7 @@ export function createTileLayers() {
     texture.needsUpdate = true;
 
     slots.markLoaded(slot, id, performance.now());
+    if (isHorizonTile(id)) uniforms.horizonSpan.value = horizonSpan;
   }
 
   function dispose() {

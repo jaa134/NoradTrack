@@ -96,6 +96,7 @@
 
     let effectTimer = 0;
     let detailTimer = 0;
+    let terrainStarted = false;
     let moving = false;
     let quality = 1;
 
@@ -204,8 +205,8 @@
 
     function updateTerrain(now: number, planet: boolean, navigating: boolean) {
       const radius = camera.position.length();
-      const fullViewport = s.mode === "Globe" && !s.cinematic && !s.polarFocus;
-      const desktopGlobe = fullViewport && !compact && planet;
+      const singleGrid = s.mode === "Globe" && !s.cinematic && !s.polarFocus;
+      const desktopGlobe = singleGrid && !compact && planet;
       const closeView = s.mode === "Ride" || radius < closeViewRadius;
 
       if (closeView || (desktopGlobe && radius < desktopMapRadius)) upgrade();
@@ -222,9 +223,17 @@
       const enabled = inTileRange && planet && s.earthFX.terrain && !!renderer && !light() && !fast;
       const budget = high() ? tileBudget.high : tileBudget.compact;
 
+      // Draw the base map before allocating tile storage. Compiling the
+      // first frame can otherwise consume the entire camera settle interval.
+      if (enabled && !terrainStarted) {
+        terrainStarted = true;
+        request();
+        return;
+      }
+
       const status = terrain.update(camera, {
         budget: enabled ? budget : 0,
-        fullViewport,
+        singleGrid,
         viewportHeight: canvas.height,
         reducedMotion: reduced.matches,
         now,
