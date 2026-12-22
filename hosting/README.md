@@ -6,10 +6,16 @@ Develop on `main`. Hostinger follows `production`, an independent branch contain
 
 ## Connect the subdomain
 
-1. Wait for the first [production release](https://github.com/jaa134/NoradTrack/tree/production). Back up the current subdomain files, any custom server rules and the latest valid `data/active.csv` before connecting Git. Hostinger can replace the contents of its target directory.
-2. **Check the two website roots.** The existing NoradTrack folder is `~/domains/jacob-alspaw.com/public_html/noradtrack/`. The portfolio deploys to its parent, `public_html`. If a portfolio release replaces that whole tree, it can remove the subdomain. Use a separate website root outside the portfolio deployment directory where possible. Confirm that the selected root serves `noradtrack.jacob-alspaw.com` and that the two deployments cannot overwrite each other before continuing.
-3. In [hPanel](https://hpanel.hostinger.com/websites), manage the NoradTrack site and open **Advanced → Git**. Follow [Hostinger’s Git instructions](https://www.hostinger.com/support/1583302-how-to-deploy-a-git-repository-in-hostinger/) to grant access to this repository. Leave the portfolio's connection intact.
-4. Use the settings below. Choose **Deploy**, confirm the commit in **All deployments** and open the live site. Set up the [private catalog job](#scheduled-data-refresh) separately.
+**Check the two website roots before connecting Git.** The original NoradTrack folder is `~/domains/jacob-alspaw.com/public_html/noradtrack/`.
+The portfolio deploys to its parent, `public_html`. A portfolio release that replaces the whole tree could remove the subdomain.
+
+Use a dedicated website root outside the portfolio deployment directory where possible.
+Confirm that the selected root serves `noradtrack.jacob-alspaw.com` and the two deployments cannot overwrite each other.
+
+1. Wait for the first [production release](https://github.com/jaa134/NoradTrack/tree/production). Back up the current site, custom server rules and latest valid `data/active.csv`.
+2. In [hPanel](https://hpanel.hostinger.com/websites), manage NoradTrack and open **Advanced → Git**. Follow [Hostinger’s Git instructions](https://www.hostinger.com/support/1583302-how-to-deploy-a-git-repository-in-hostinger/) and keep the portfolio’s connection intact.
+3. Use the settings below. Choose **Deploy**, confirm the commit in **All deployments** and open the live site.
+4. Set up the [private catalog job](#scheduled-data-refresh) separately.
 
 | Setting              | Value                                                                                                                 |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -21,26 +27,45 @@ Develop on `main`. Hostinger follows `production`, an independent branch contain
 
 ## What runs on each release
 
-- The [workflow](../.github/workflows/ci.yml) checks source pushes and pull requests. It tests the app, browser flows, catalog updater and publisher. On `main` it saves the tested static site for seven days.
-- The publish job downloads the same archive and [verifies it](verify-release.mjs) again, including the exact public `.htaccess`. The first release uses the bundled catalog.
-- On subsequent releases the [publisher](publish-production.sh) reads the public CSV from Hostinger immediately before publishing. It [selects the newest valid catalog](prepare-catalog.php) by median orbit epoch across the bundled snapshot, previous release and live site. It uses the scheduled updater’s validation rules and keeps the newer validated Git copy if the live file is missing, incomplete or older. Only `data/active.csv` can change in this step. The publisher makes no requests to CelesTrak.
-- The publisher checks that `main` still matches the tested commit, skips identical trees and appends each new build to `production`. Only this job has write access. It uses GitHub’s job token. No Hostinger credentials are required in GitHub.
-- Hostinger pulls updates to `production`. The first run creates the branch so you can connect it in hPanel. Starting with the next publish, CI waits about three minutes for the live homepage, JavaScript, styles, both workers and catalog. If verification fails, the release stays in Git for inspection.
-- Set the [repository variable](https://github.com/jaa134/NoradTrack/settings/variables/actions) `HOSTINGER_AUTO_DEPLOY` to `true` to publish successful pushes to `main` or `false` to pause. In **Actions → CI → Run workflow** on `main`, choose `checks-only` or `publish`. Manual publishing works while automatic publication is paused. Keep the `production` environment restricted to `main`.
+The [workflow](../.github/workflows/ci.yml) tests the app, browser flows, catalog tools and publisher on source pushes and pull requests.
+A successful push to `main` publishes automatically. GitHub keeps the tested main build for seven days.
+
+1. The publish job downloads the tested archive and [checks the files](verify-release.mjs) again, including the public `.htaccess`.
+2. The [publisher](publish-production.sh) selects a catalog and checks that `main` still matches the tested commit. It skips identical trees and appends each new release to `production`.
+3. Hostinger pulls `production`. CI [verifies the live site](../docs/ci.md#strict-live-verification), including both workers and the catalog.
+
+### How the publisher selects a catalog
+
+The first release uses the bundled CSV. For later releases the publisher reads the live CSV from Hostinger.
+It [compares the median orbit epoch](prepare-catalog.php) of the bundled snapshot, previous release and live file using the scheduled updater’s validation rules.
+
+If the live file is missing, incomplete or older, the publisher keeps the newest valid Git copy.
+Only `data/active.csv` can change during this step. The publisher makes no requests to CelesTrak.
+
+### Release controls
+
+- On `main`, [run CI manually](../docs/ci.md#run-a-workflow-manually) with `checks-only`, `publish` or `verify-only`.
+- Restrict the `production` environment to `main`. Only the publisher has write access. It uses GitHub’s job token and needs no Hostinger credentials.
 - Pushes to `production` skip CI. A direct change to that branch can still trigger Hostinger.
 
 ## Verification and recovery
 
-If GitHub published but the site hasn't updated, compare the release commit with **All deployments** in hPanel. Check the selected branch, subdomain root, automatic deployment and caches. Use **Redeploy** to pull the existing release again. From the main checkout, verify the live site against the latest release without publishing anything.
+1. Compare the [production commit](https://github.com/jaa134/NoradTrack/commits/production/) in the job log with **All deployments** in hPanel.
+2. Check the branch, website root, automatic deployment and caches. Use **Redeploy** if Hostinger needs to pull the same release again.
+3. Confirm that `data/active.csv` is current.
+4. Run `npm run verify:live` or [choose `verify-only` on `main`](../docs/ci.md#run-a-workflow-manually) to repeat the live checks without publishing.
 
-```bash
-git fetch origin production
-release=$(mktemp -d)
-git archive origin/production | tar -x -C "$release"
-node hosting/verify-release.mjs "$release" --live
-```
+### Roll back a release
 
-To roll back, revert the source change on `main` and let the checks run again. For an urgent rollback, pause automatic publication from `main`, wait for active jobs to finish and use a separate checkout of `production`. Review the previous release, revert the latest release commit with `git revert --no-edit HEAD` and push normally. Fix `main` before resuming automatic releases. Avoid force pushes. Release history only covers generated files.
+For a routine rollback, revert the source change on `main`. CI will test and publish the result.
+
+If you need to restore the preceding generated files immediately, follow these steps.
+
+1. Pause pushes to `main` and manual publications. Wait for active releases to finish.
+2. In a separate checkout of `production`, review the last two commits. The branch history covers generated files only.
+3. Revert the latest release with `git revert --no-edit HEAD` and push normally. Never force-push a release.
+4. Confirm the deployment in hPanel and repeat the live check.
+5. Fix the source on `main` before publishing other changes so the next release preserves the rollback.
 
 ## Manual upload
 

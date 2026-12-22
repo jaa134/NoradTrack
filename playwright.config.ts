@@ -18,11 +18,15 @@ export default defineConfig({
   snapshotPathTemplate: "{testDir}/quality/snapshots/{platform}/{arg}{ext}",
   updateSnapshots: "none",
   forbidOnly: !!process.env.CI,
+
   // The browsers share a software GPU on CI machines.
   workers: 1,
   timeout: 90_000,
+
   expect: { timeout: 15_000 },
+
   reporter: [["list"], ["html", { open: "never" }]],
+
   use: {
     baseURL,
     browserName: "chromium",
@@ -33,14 +37,16 @@ export default defineConfig({
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },
+
   webServer: url
     ? undefined
     : {
-        command: process.env.PLAYWRIGHT_SKIP_BUILD === "1" ? preview : "npm run build && " + preview,
+        command: preview,
         url: baseURL,
         timeout: 180_000,
         reuseExistingServer: false,
       },
+
   projects: [
     { name: "chromium", testMatch: /e2e\/.*\.spec\.ts/, use: desktop },
     {

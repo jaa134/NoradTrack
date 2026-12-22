@@ -33,7 +33,7 @@ Times use your device’s time zone. Your observation point stays in memory for 
 
 ## Run locally
 
-Use **Node.js 22.22.0** and npm. With nvm, run `nvm install` in the cloned repository before `npm ci` to use the [pinned version](.nvmrc).
+Use **Node.js 24** and npm. With nvm, run `nvm install` in the cloned repository before `npm ci` to use the [pinned version](.nvmrc).
 
 ```sh
 git clone https://github.com/jaa134/NoradTrack.git
@@ -52,18 +52,34 @@ Positions and pass times are estimates. Older orbital data and spacecraft maneuv
 
 ## Development
 
+The full check needs Bash, Git, curl and PHP CLI 8.1 or newer with `ctype`.
+Only the deployment tests need PHP to exercise the catalog updater and publisher.
+
 ```sh
+npx playwright install chromium firefox webkit
 npm run check
-npx playwright install chromium firefox webkit --only-shell
-npm run test:e2e
 ```
 
-`npm run check` runs linting, formatting checks, type checks and test coverage, then builds the static site. Install the Playwright browsers once before running the separate browser suite. The [development guide](docs/development.md#project-structure) maps the code and covers individual tests, debugging and deployment checks.
+`npm run check` runs all three stages locally without publishing.
+You can also run them separately.
+
+| Command               | What it checks                                                  |
+| --------------------- | --------------------------------------------------------------- |
+| `npm run check:code`  | Lint, formatting, types and unit test coverage                  |
+| `npm run test:deploy` | Catalog tools, publishing and live verification with local data |
+| `npm run check:site`  | Static build, release files and browser tests                   |
+
+For app work without PHP, use `npm run check:code` and `npm run check:site`. See the [development guide](docs/development.md#deployment-tests) for the catalog requirements.
 
 ## Deploy
 
-When automatic deployment is enabled, [GitHub Actions](.github/workflows/ci.yml) publishes the tested static site to [`production`](https://github.com/jaa134/NoradTrack/tree/production) after a push to `main` passes CI. Hostinger pulls that branch and CI verifies the live site. A scheduled PHP job refreshes the orbital catalog between releases.
+Run `npm run build` followed by `npm run preview` to inspect the static site locally.
 
-To preview the static site locally, run `npm run build` followed by `npm run preview`.
+After a push to `main` passes both CI jobs, GitHub Actions publishes the tested static files to [`production`](https://github.com/jaa134/NoradTrack/tree/production).
+Hostinger pulls that branch through its Git integration. CI then verifies the [live site](https://noradtrack.jacob-alspaw.com/).
 
-[Explorer guide](docs/explorer.md) · [Architecture](docs/architecture.md) · [Hosting and releases](hosting/README.md) · [Data and imagery credits](docs/calculations.md#credits) · [Report an issue](https://github.com/jaa134/NoradTrack/issues/new)
+A scheduled PHP job refreshes the orbital catalog between releases.
+
+[CI commands and troubleshooting](docs/ci.md) · [Hosting guide](hosting/README.md) · [GitHub Actions](https://github.com/jaa134/NoradTrack/actions/workflows/ci.yml)
+
+[Explorer guide](docs/explorer.md) · [Architecture](docs/architecture.md) · [Data and imagery credits](docs/calculations.md#credits) · [Report an issue](https://github.com/jaa134/NoradTrack/issues/new)

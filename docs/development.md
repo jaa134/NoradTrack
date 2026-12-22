@@ -1,6 +1,6 @@
 # Development and testing
 
-Run these commands from the repository root. Use Node 22.22.0 from `.nvmrc`. If you use nvm, run `nvm use` first.
+Run these commands from the repository root. Use Node 24 from `.nvmrc`. If you use nvm, run `nvm use` first.
 
 ```sh
 npm ci
@@ -74,7 +74,13 @@ The [home-screen artwork](images/app-icon.svg) has an opaque background. Export 
 
 ## Linting and formatting
 
-`npm run check` runs ESLint, verifies Prettier formatting, checks the app and test types, checks Vitest coverage and builds the static site. Run [Playwright](#playwright-tests) separately for browser coverage.
+`npm run check` runs the [three CI stages](ci.md#run-all-or-part-of-the-checks) locally.
+
+1. `npm run check:code` runs ESLint, formatting and type checks, and Vitest coverage.
+2. `npm run test:deploy` runs the [catalog and publisher tests](#deployment-tests). This is the only stage that needs PHP.
+3. `npm run check:site` builds the static site, verifies the files and runs [Playwright](#playwright-tests).
+
+For app development without PHP, run the first and third commands separately.
 
 | Command                | Purpose                                                                  |
 | ---------------------- | ------------------------------------------------------------------------ |
@@ -86,7 +92,7 @@ The [home-screen artwork](images/app-icon.svg) has an opaque background. Export 
 | `npm run build`        | Generate the static site and prepare the hosting files.                  |
 | `npm run preview`      | Serve the last build on localhost.                                       |
 
-Run `npm run format` before `npm run lint:fix` so ESLint sees the final line breaks. Prettier uses a 120-column print width, double quotes, semicolons, one attribute per line and indented Vue scripts and styles. Generated output, the lockfile, static assets and compact data files are excluded.
+Run `npm run format` to apply Prettier and ESLint spacing rules. Use `npm run lint:fix` for other lint fixes. Prettier uses a 120-column print width, double quotes, semicolons, one attribute per line and indented Vue scripts and styles. Generated output, the lockfile, static assets and compact data files are excluded.
 
 ESLint adds blank lines after imports, around functions and larger blocks, and between Vue sections. Keep short declarations together when they serve the same purpose. Leave a blank line when the subject changes, such as moving from camera controls to lighting. In templates and stylesheets, separate groups of controls and individual CSS rules.
 
@@ -108,24 +114,35 @@ Vitest discovers `*.test.ts` files under `tests/unit` and `tests/components`. Vu
 
 [Coverage thresholds](../vitest.config.ts) apply on every `npm run check`, including CI. Global minimums are 70% statements, 60% branches, 80% functions and 72% lines. Workers and tracking together must reach 88% statements, 75% branches, 90% functions and 90% lines.
 
-Run `npm run test:catalog` with PHP CLI 8.1 or newer and ctype. The tests use temporary files and simulated HTTP responses. CI runs this separately so app development only requires Node. Both PHP and TypeScript read the [catalog acceptance cases](../tests/fixtures/catalog-limits.json).
+Run `npm run test:catalog` with PHP CLI 8.1 or newer and ctype. The tests use temporary files and simulated HTTP responses. CI includes these in the deployment tests. The development server only requires Node. Both PHP and TypeScript read the [catalog acceptance cases](../tests/fixtures/catalog-limits.json).
 
 Use PascalCase for types, `import type` or inline `type` for type imports, and descriptive names for numbers that express policies or units. The [Nuxt config](../nuxt.config.ts) enforces explicit return paths, override declarations and switch fallthrough checks in addition to strict TypeScript.
 
 ## Deployment tests
 
-Run `npm run test:deploy` on macOS or Linux with Bash, Git, curl and the PHP CLI described above. These tests use temporary Git repositories and a local CSV to exercise the first production commit, repeat releases, catalog preservation, stale builds and invalid artifacts. They need no network access or hosting credentials. After `npm run build`, run `node hosting/verify-release.mjs` to check the files that [CI](../.github/workflows/ci.yml) packages. The [Hostinger guide](../hosting/README.md) covers the production environment and live checks.
+Run `npm run test:deploy` on macOS or Linux with Bash, Git, curl and PHP CLI 8.1 or newer with `ctype`.
+
+The tests run the PHP catalog tools, exercise first and repeat releases in temporary Git repositories, and check that the publisher preserves the newest valid CSV.
+They also cover stale builds, invalid artifacts and live verification failures. They need no hosting credentials or external network access.
+
+After `npm run build`, use `npm run verify:release` to validate the files that [CI](../.github/workflows/ci.yml) packages.
+The [Hostinger guide](../hosting/README.md) covers the production environment and live checks.
 
 ## Playwright tests
 
 Install the browser engines once after `npm ci` and repeat after upgrading Playwright.
 
 ```sh
-npx playwright install chromium firefox webkit --only-shell
+npx playwright install chromium firefox webkit
+npm run build
 npm run test:e2e
 ```
 
-On a Linux machine missing browser libraries, use `npx playwright install --with-deps chromium firefox webkit --only-shell`. The [configuration](../playwright.config.ts) builds the static site, starts a preview at `http://127.0.0.1:4173/` and stops that preview after the run. Leave that port free. `npm run test:browser` runs the Chromium desktop and touch flows only.
+On a Linux machine missing browser libraries, use `npx playwright install --with-deps chromium firefox webkit`.
+
+The [configuration](../playwright.config.ts) starts a preview of the current static build at `http://127.0.0.1:4173/` and stops it after the run.
+Leave that port free and `TRACKER_URL` unset to test a local build.
+`npm run test:browser` runs the Chromium desktop and touch flows only.
 
 Desktop flows run in Chromium, Firefox and WebKit. Chromium also exercises touch, device permissions and fault recovery. All use a fixed clock on 19 December 2026 and the Denver time zone. The forecast tests use the bundled catalog for that date. Camera and compass inputs are synthetic. The browser checks cover all five views, search and keyboard focus, saved favorites, forecast filters, pass previews, calendar downloads, link privacy and recovery from catalog and worker failures. The WebGL recovery case skips when the browser lacks the context-loss extension.
 
@@ -134,11 +151,11 @@ Desktop flows run in Chromium, Firefox and WebKit. Chromium also exercises touch
 | Run one layout                                              | `npm run test:e2e -- --project=mobile` or `--project=chromium` |
 | Run one feature                                             | `npm run test:e2e -- --grep "Tonight"`                         |
 | Inspect the last report and failure traces                  | `npx playwright show-report`                                   |
-| Reuse a fresh build, including after `npm run check`        | `PLAYWRIGHT_SKIP_BUILD=1 npm run test:e2e`                     |
+| Reuse a fresh build, including after `npm run check`        | `npm run test:e2e`                                             |
 | Test an existing local preview without starting a server    | `TRACKER_URL=http://127.0.0.1:4141/ npm run test:e2e`          |
 | Save optional screenshots and stress repeated view switches | `SHOTS=/tmp/noradtrack CYCLES=25 npm run test:e2e`             |
 
-The environment variable examples use a POSIX shell. Use `npm run test:browser` with a `file:///` URL for the offline preview. HTTP-only checks are skipped. Playwright saves screenshots and traces for failures in `test-results/` and writes its HTML report to `playwright-report/`. CI runs all projects against the build from `npm run check`. If a test fails, the workflow uploads the Playwright report for seven days.
+The environment variable examples use a POSIX shell. Use `npm run test:browser` with a `file:///` URL for the offline preview. HTTP-only checks are skipped. Playwright saves screenshots and traces for failures in `test-results/` and writes its HTML report to `playwright-report/`. CI runs all projects against the verified build and saves the Playwright report for seven days.
 
 ## Browser quality checks
 
