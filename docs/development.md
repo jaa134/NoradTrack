@@ -26,6 +26,34 @@ The [architecture notes](architecture.md) explain how the views share state, how
 | [tests](../tests)                                            | Unit, Vue, browser, catalog and deployment tests with shared fixtures             |
 | [hosting](../hosting)                                        | Static build preparation, server settings and optional catalog updates            |
 
+## Earth imagery
+
+[SpaceView](../app/components/SpaceView.vue) chooses rendering quality and updates the scene clock. [Tile selection](../app/rendering/terrain/selection.ts) reuses the last result until the camera, viewport, sampling mode or tile budget changes. Globe samples the entire viewport, including its perimeter, and picks the finest grid that fits the budget. Ride samples the nearby foreground at native resolution.
+
+From Fit Earth on desktop, the first zoom step upgrades the global Earth maps to 4K on supported devices. The second enables local tiles. When a grid is too fine for the screen, Globe tries wider tiles before falling back to the global map. Compact screens keep the closer loading threshold.
+
+The [cache](../app/rendering/terrain/cache.ts) limits concurrent requests and discards late images from other grids. [Texture layers](../app/rendering/terrain/layers.ts) store 900 × 900 tiles and fade them in independently of camera movement. Each grid numbers tiles from zero, so a grid change invalidates all layer IDs.
+
+The [globe](../app/rendering/globe.ts) and [aurora](../app/rendering/aurora.ts) load their [GLSL shaders](../app/rendering/shaders) at build time. Flat clouds, cloud shadows and volumetric clouds share [cloud coverage sampling](../app/rendering/shaders/cloudCoverage.glsl). Keep the longitude gradients continuous at 180° and run the [antimeridian regression test](../tests/quality/visual.spec.ts) after changing texture sampling.
+
+The aurora draws two curtains per hemisphere in a single instanced mesh. In the [vertex shader](../app/rendering/shaders/aurora.vert.glsl), `minimumSectorStrength` controls the dim side of each oval before daylight and local activity affect its brightness.
+
+The checked-in WebP assets are ready to serve. To reproduce the [surface tiles](../public/textures/surface), use the July 2004 topography and bathymetry and the 2016 grayscale night lights from the [NASA sources](calculations.md#credits). For each layer, decode the eight 21,600 px square JPEGs (A1 through D2) at half size. Cut each square into 12 × 12 tiles of 900 px. Number the 48 × 24 grid from zero, west to east starting at the northwestern corner.
+
+- Sharpen the daytime RGB with an unsharp mask (radius 1.45, 66%, threshold 4). Pack night brightness `v` into alpha as `255 - 4 * round(32 * max(0, (v - 5) / 250) ** 0.84)`. The upper half of the alpha range preserves daylight color precision through the browser canvas. Save WebP at quality 81 with lossless alpha.
+- Build the wider views in `surface/2`, `surface/4` and `surface/8` from groups of 2 × 2, 4 × 4 and 8 × 8 native tiles. Each group produces one 900 × 900 WebP. Join the tiles and resize RGB and alpha separately with Lanczos so night brightness cannot tint daytime terrain.
+- Apply unsharp masks to the resized RGB (radius 1, 45%, threshold 4) and alpha (radius 1, 43%, threshold 2). For each alpha value `a`, use `255 - 4 * round(32 * min(1, (255 - a) / 128) ** power)` with powers 0.90, 0.82 and 0.78 respectively. Encode at quality 74 with lossless alpha. Number each grid from zero in the same order as the native mosaic.
+- For the global `lights-*` maps, resize the grayscale source with Lanczos to 4096 × 2048, then derive the smaller sizes. Apply `255 * max(0, (v - 1) / 254) ** 0.77` to each size before encoding at quality 93.
+- Keep the layout in [grid.ts](../app/rendering/terrain/grid.ts) and the alpha decoding in [surface.glsl](../app/rendering/shaders/surface.glsl) in sync. Change the asset path if the layout or encoding changes so cached images keep working with their original renderer.
+
+## Map imagery
+
+[Map](../app/components/MapView.vue) uses a [longitude and latitude grid](../app/rendering/basemap/grid.ts) in EPSG:4326. OpenLayers starts at the widest overview, so its four levels correspond to tile spans 8, 4, 2 and 1. The [base layers](../app/rendering/basemap/layers.ts) keep a global image under Satellite tiles while they load or if a request fails.
+
+Satellite shares Globe’s WebP files. Save the daytime image as lossy WebP (`VP8 ` chunk) with a separate optional `ALPH` chunk for night lights. The [daylight loader](../app/rendering/basemap/daylight.ts) sends only the color chunk to the browser for decoding. Map draws twilight separately.
+
+[Dark and Light](../app/rendering/basemap/atlas.ts) share a vector layer. The [polygon data](../app/assets/data/atlasPolygons.json) comes from `src/public/data/countries.geo.json` at commit `0487af1`. To regenerate it, flatten the Polygon and MultiPolygon features into a list of polygons, retain their interior rings, clamp coordinates to the world extent, round to four decimal places and remove consecutive duplicate points.
+
 ## Icons and link previews
 
 The [browser icon](../public/favicon.svg) uses a bold orbit for small tabs. Export it at 16 and 32 px for the PNGs in `public/icons/` and at 16, 32 and 48 px for `public/favicon.ico`. Keep the transparent [header mark](../public/orbit.svg) separate.

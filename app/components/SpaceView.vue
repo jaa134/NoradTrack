@@ -8,8 +8,9 @@
   import { useSpaceCamera } from "../composables/useSpaceCamera";
   import { frameBudget } from "../rendering/frameBudget";
   import { canvasGlobe } from "../rendering/canvasGlobe";
-  import { polarPose } from "../rendering/atmosphere";
+  import { auroraPhase, polarPose } from "../rendering/aurora";
   import { earthTextures } from "../rendering/earthTextures";
+  import { tileBudget } from "../rendering/terrain/grid";
   import { observationDay } from "../rendering/cloudData";
   import { pointLayer } from "../rendering/pointLayer";
   import { bindSceneInput } from "../rendering/sceneInput";
@@ -26,6 +27,18 @@
   } from "@phosphor-icons/vue";
   import { normal, sunAt } from "../lib/orbit";
   import { useTracker } from "../stores/tracker";
+
+  const secondsPerDay = 86_400;
+  const cloudCycleSeconds = 10 * secondsPerDay;
+  const maxDetailSpeed = 60;
+  const closeViewRadius = 1.8;
+
+  // From Fit Earth, the first two desktop zoom steps land at 2.75 and
+  // 2.15 Earth radii. Sharpen the global map before adding local tiles.
+  const desktopMapRadius = 2.9;
+  const desktopTileRadius = 2.4;
+
+  const pauseLabel = `Local imagery pauses above ${maxDetailSpeed}×.`;
 
   const s = useTracker();
 
@@ -81,9 +94,10 @@
     const high = () => s.earthFX.quality === "High" || (!compact && !light());
 
     let effectTimer = 0;
-    let detailTimer = 0,
-      moving = false,
-      quality = 1;
+    let detailTimer = 0;
+    let moving = false;
+    let quality = 1;
+
     const budgetFor = frameBudget();
     const recovery = observeContext(canvas, s);
 
@@ -103,7 +117,8 @@
 
     const { request, dispose } = frameScheduler(render);
     const assets = earthTextures(s, renderer, request, scale, light, high);
-    const { maps, earth, terrain, moonMap, u, resetTextures, upgrade, weather } = assets;
+    const { maps, earth, terrain, moonMap, resetTextures, upgrade, weather } = assets;
+    const { uniforms } = earth;
     scene.add(earth.globe);
 
     const keyLight = new T.DirectionalLight(0xfff5e2, 3.3);
@@ -136,7 +151,9 @@
 
     const geoPosition = new T.Vector3();
     const navigation = useSpaceCamera(s, { camera, controls, geoPosition, reduced, request, upgrade, interact });
+    const renderSize = new T.Vector2();
     let width = 0;
+    let height = 0;
 
     const { flightPose, lunarPose, tour } = createViewpoint({
       s,
@@ -150,20 +167,34 @@
       canTour: !!spaceScene,
     });
 
-    function resize() {
-      width = canvas.clientWidth;
-      const height = canvas.clientHeight;
-      if (!width || !height) return;
+    function measureViewport() {
+      const nextWidth = canvas.clientWidth;
+      const nextHeight = canvas.clientHeight;
+      if (nextWidth === width && nextHeight === height) return;
 
-      if (renderer) {
-        renderer.setPixelRatio(ratio());
-        renderer.setSize(width, height, false);
-      } else {
-        canvas.width = width;
-        canvas.height = height;
+      width = nextWidth;
+      height = nextHeight;
+      if (width && height) navigation.resize(width, height);
+    }
+
+    // Resizing clears the canvas. Only do it in a frame that will draw Earth,
+    // never in a ResizeObserver callback that can run after the draw.
+    function syncDrawingBuffer() {
+      if (!renderer) {
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
+        return;
       }
 
-      navigation.resize(width, height);
+      // Globe and Ride have different insets. Follow the animated aspect
+      // ratio with the camera and reuse the buffer until the move ends.
+      renderer.getSize(renderSize);
+      const pixelRatio = ratio();
+      const resize = renderSize.x !== width || (!navigation.transitioning && renderSize.y !== height);
+
+      if (resize || renderer.getPixelRatio() !== pixelRatio) {
+        renderer.setDrawingBufferSize(width, height, pixelRatio);
+      }
     }
 
     let blocked = false;
@@ -185,10 +216,101 @@
       el.classList.toggle("flip", tmp.x > 0.32);
     }
 
+    function updateTerrain(now: number, planet: boolean, navigating: boolean) {
+      const radius = camera.position.length();
+      const fullViewport = s.mode === "Globe" && !s.cinematic && !s.polarFocus;
+      const desktopGlobe = fullViewport && !compact && planet;
+      const closeView = s.mode === "Ride" || radius < closeViewRadius;
+
+      if (closeView || (desktopGlobe && radius < desktopMapRadius)) upgrade();
+
+      const fast = Math.abs(s.rate) > maxDetailSpeed;
+
+      // Keep the current tiles in place while the camera is moving.
+      if (navigating) {
+        if (fast) s.detailLabel = pauseLabel;
+        return;
+      }
+
+      const inTileRange = closeView || (desktopGlobe && radius < desktopTileRadius);
+      const enabled = inTileRange && planet && s.earthFX.terrain && !!renderer && !light() && !fast;
+      const budget = high() ? tileBudget.high : tileBudget.compact;
+
+      const status = terrain.update(camera, {
+        budget: enabled ? budget : 0,
+        fullViewport,
+        viewportHeight: canvas.height,
+        reducedMotion: reduced.matches,
+        now,
+      });
+
+      s.detailLabel = fast ? pauseLabel : status;
+    }
+
+    function updateEffectClocks() {
+      // Interpolate between tracker updates, including during reverse playback.
+      const elapsedMs = T.MathUtils.clamp(Date.now() - s.now, 0, 120);
+      const seconds = reduced.matches ? 0 : (s.time + elapsedMs * s.rate) / 1000;
+
+      uniforms.drift.value = (seconds % cloudCycleSeconds) / cloudCycleSeconds;
+      uniforms.stormTime.value = seconds % secondsPerDay;
+      uniforms.auroraPhase.value = auroraPhase(seconds);
+    }
+
+    function scheduleEffectFrame() {
+      if (!renderer || effectTimer || document.hidden || reduced.matches || !s.rate || s.power) return;
+
+      const animateAurora = s.earthFX.aurora && (!light() || s.polarFocus);
+      const animateLightning = s.showClouds && uniforms.storms.value;
+      if (!animateAurora && !animateLightning) return;
+
+      const intervalMs = high() || (s.polarFocus && !light()) ? 70 : 115;
+
+      effectTimer = window.setTimeout(() => {
+        effectTimer = 0;
+        request();
+      }, intervalMs);
+    }
+
+    function updateEarthEffects(planet: boolean, simplify: boolean) {
+      const effects = s.earthFX;
+      const volume = planet && !simplify && s.showClouds && !light() && effects.volume;
+
+      earth.clouds.visible = volume;
+      earth.haze.visible = planet && effects.atmosphere;
+      earth.aurora.visible = planet && effects.aurora;
+
+      uniforms.sunDirection.value.copy(keyLight.position);
+      uniforms.lighting.value = +s.showSun;
+      uniforms.technical.value = +(s.style === "Atlas" && !!uniforms.atlas.value.image);
+      uniforms.atmosphere.value = +effects.atmosphere;
+      uniforms.relief.value = +(effects.terrain && planet && !simplify && !!uniforms.heightMap.value.image);
+
+      uniforms.volume.value = +volume;
+      uniforms.steps.value = high() && quality > 0.9 ? 9 : 5;
+      uniforms.storms.value = +(effects.lightning && !reduced.matches && s.showSun && Math.abs(s.rate) <= 1);
+
+      const cloudFade = T.MathUtils.smoothstep(2.3 - camera.position.length(), 0, 1.22);
+      uniforms.cloudAmount.value = s.showClouds && s.style === "Earth" ? T.MathUtils.lerp(0.68, 0.98, cloudFade) : 0;
+
+      updateEffectClocks();
+      if (planet) scheduleEffectFrame();
+    }
+
+    function cameraPose(showMoon: boolean, flight: boolean) {
+      if (showMoon) return lunarPose();
+      if (flight) return flightPose();
+      if (s.polarFocus) return polarPose(keyLight.position);
+      return globePose(geoPosition);
+    }
+
     function render() {
-      if (!width || recovery.lost) return;
+      if (navigation.transitioning) measureViewport();
+      if (!width || !height || recovery.lost) return;
+
       const covered = compact && s.panel && s.panel !== "Layers";
       if (covered && !navigation.transitioning && s.data) return;
+
       const now = performance.now();
 
       if (s.mode === "Ride" && s.data?.id === s.selected && !s.detail) {
@@ -199,88 +321,39 @@
       const flight = s.mode === "Ride";
       const showMoon = !!renderer && s.moonFocus && !flight;
       const touring = s.cinematic ? tour(now, navigation.tourStart) : null;
-      const pose = touring
-        ? touring.pose
-        : showMoon
-          ? lunarPose()
-          : flight
-            ? flightPose()
-            : s.polarFocus
-              ? polarPose(new T.Vector3(...sunAt(s.time)))
-              : globePose(geoPosition);
+      keyLight.position.fromArray(sunAt(s.time));
 
+      const pose = touring ? touring.pose : cameraPose(showMoon, flight);
       navigation.apply(pose, now, flight, showMoon, touring);
-      if (flight && s.rate && !s.power && !reduced.matches && s.detail && renderer && !document.hidden) request();
-      if (camera.position.length() < 1.8) upgrade();
-      if (touring && !reduced.matches && !document.hidden) request();
+
+      const flying = flight && !!s.rate && !s.power && !!s.detail && !!renderer;
+      if ((touring || flying) && !reduced.matches && !document.hidden) request();
 
       ship.visible = (touring?.chase || (flight && s.lens === "Chase")) && !!pose && !navigation.transitioning;
       if (ship.visible) ship.rotateZ(-0.055);
-      const sun = sunAt(s.time);
-      keyLight.position.fromArray(sun);
 
       const navigating = moving || navigation.transitioning;
       const adapting = s.earthFX.quality === "Auto" && !light();
       quality = budgetFor(now, adapting && (navigating || (!!s.rate && flight && !reduced.matches) || !!touring));
-      if (renderer && renderer.getPixelRatio() !== ratio()) renderer.setPixelRatio(ratio());
+      syncDrawingBuffer();
 
-      const simpler = adapting && (navigating || quality < 0.85);
       const planet = s.style === "Earth" && !showMoon;
-      const volume = !simpler && planet && s.showClouds && !light() && s.earthFX.volume;
+      const simplify = adapting && (navigating || quality < 0.85);
 
-      const fast = Math.abs(s.rate) > 60;
-      const enabled = !navigating && planet && s.earthFX.terrain && !!renderer && !light() && !fast;
-      const budget = enabled ? (high() ? 9 : 4) : 0;
-      const status = navigating ? s.detailLabel : terrain.update(camera, budget, now, reduced.matches);
-      s.detailLabel = fast ? "Local imagery pauses above 60×." : status;
-
-      u.atmosphere.value = +s.earthFX.atmosphere;
-      u.relief.value = +(s.earthFX.terrain && planet && !simpler && !!u.heightMap.value.image);
-      u.steps.value = high() && quality > 0.9 ? 9 : 5;
-      u.volume.value = +volume;
-      u.storms.value = +(s.earthFX.lightning && !reduced.matches && s.showSun && Math.abs(s.rate) <= 1);
-
-      const frozen = reduced.matches || !s.rate || s.power;
-      const t = (s.time + Math.min(120, Math.max(0, Date.now() - s.now)) * s.rate) / 1000;
-      u.drift.value = reduced.matches ? 0 : (t % 864000) / 864000;
-      u.stormTime.value = reduced.matches ? 0 : t % 86400;
-
-      earth.clouds.visible = volume;
-      earth.haze.visible = planet && s.earthFX.atmosphere;
-      earth.aurora.visible = planet && s.earthFX.aurora;
+      updateTerrain(now, planet, navigating);
+      updateEarthEffects(planet, simplify);
       if (spaceScene?.update(camera, keyLight.position, now, reduced.matches)) request();
 
-      if (
-        renderer &&
-        !frozen &&
-        planet &&
-        !document.hidden &&
-        !effectTimer &&
-        ((s.earthFX.aurora && (!light() || s.polarFocus)) || (s.showClouds && u.storms.value))
-      ) {
-        effectTimer = window.setTimeout(
-          () => {
-            effectTimer = 0;
-            request();
-          },
-          high() ? 70 : 115,
-        );
+      if (moonTag.value) {
+        const moon = spaceScene && s.showMoonOrbit && !showMoon && !touring ? spaceScene.moon.position : null;
+        label(moonTag.value, moon);
       }
 
-      if (moonTag.value)
-        label(moonTag.value, spaceScene && s.showMoonOrbit && !showMoon && !touring ? spaceScene.moon.position : null);
-      u.technical!.value = +(s.style === "Atlas" && !!u.atlas.value.image);
-      u.lighting!.value = +s.showSun;
+      const showOrbits = !flight && !touring && !showMoon && !s.polarFocus;
+      layers.update(showOrbits, keyLight.position);
+      track.visible = showOrbits && s.showPath && s.path.length > 1;
+      cloud.render(width, renderer?.getPixelRatio() ?? 1, showOrbits);
 
-      u.cloudAmount!.value =
-        s.showClouds && s.style === "Earth"
-          ? T.MathUtils.lerp(0.68, 0.98, T.MathUtils.smoothstep(2.3 - camera.position.length(), 0, 1.22))
-          : 0;
-
-      u.sunDirection!.value.fromArray(sun);
-      layers.update(!flight && !touring && !showMoon && !s.polarFocus, keyLight.position);
-      track.visible = s.showPath && !flight && !touring && !showMoon && !s.polarFocus && s.path.length > 1;
-      cloud.render(width, renderer?.getPixelRatio() ?? 1, !flight && !touring && !showMoon && !s.polarFocus);
       if (renderer) renderer.render(scene, camera);
       else software!.render(camera, maps);
       label(nodeTag.value!, renderer ? layers.node() : null);
@@ -308,9 +381,9 @@
       request();
     }
 
-    const ro = new ResizeObserver(resize);
+    const ro = new ResizeObserver(measureViewport);
     ro.observe(canvas);
-    resize();
+    measureViewport();
     drawPath();
     positions();
 
@@ -333,7 +406,7 @@
         () => s.power,
         () => {
           resetTextures();
-          resize();
+          request();
         },
       ),
 
@@ -348,7 +421,7 @@
         () => s.earthFX.quality,
         () => {
           resetTextures();
-          resize();
+          request();
         },
       ),
 

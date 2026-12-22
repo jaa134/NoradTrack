@@ -1,45 +1,42 @@
 <script setup lang="ts">
-  import { frameScheduler } from "../rendering/frameScheduler";
   import Map from "ol/Map.js";
+  import type MapEvent from "ol/MapEvent.js";
   import View from "ol/View.js";
-  import ImageLayer from "ol/layer/Image.js";
-  import Static from "ol/source/ImageStatic.js";
+  import { equals, type Extent } from "ol/extent.js";
   import { defaults } from "ol/interaction/defaults.js";
+  import { satelliteName } from "../lib/display";
+  import { normal } from "../lib/orbit";
+  import { mapExtent, mapProjection } from "../rendering/basemap/grid";
+  import { createBasemap, mapStyles } from "../rendering/basemap/layers";
+  import { frameScheduler } from "../rendering/frameScheduler";
+  import { pinLabel, horizonLine, shadeMap, trailTint } from "../rendering/mapLayers";
   import { mapMarkers } from "../rendering/mapMarkers";
   import { narrowWidth } from "../rendering/viewport";
-  import { normal } from "../lib/orbit";
-  import { textureURL } from "../rendering/terrain";
-  import { satelliteName } from "../lib/display";
-  import { pinLabel, horizonLine, shadeMap, trailTint } from "../rendering/mapLayers";
   import { useTracker } from "../stores/tracker";
 
-  const s = useTracker(),
-    target = ref<HTMLDivElement>(),
-    runners = ref<HTMLCanvasElement>(),
-    canvas = ref<HTMLCanvasElement>();
+  const s = useTracker();
+  const target = ref<HTMLDivElement>();
+  const runners = ref<HTMLCanvasElement>();
+  const canvas = ref<HTMLCanvasElement>();
 
   let cleanup = () => {};
 
   onMounted(() => {
-    const el = canvas.value!,
-      ctx = el.getContext("2d")!;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const pixelRatio = Math.min(devicePixelRatio, 2);
 
-    const extent = [-180, -90, 180, 90];
-    const source = () =>
-      new Static({
-        url: textureURL((s.layers.base === "Satellite" ? "earth" : "atlas") + "-4096"),
-        projection: "EPSG:4326",
-        imageExtent: extent,
-        interpolate: true,
-      });
-    const image = new ImageLayer({ source: source() });
+    const basemap = createBasemap({
+      pixelRatio,
+      compact: innerWidth < 760 || matchMedia("(pointer: coarse)").matches,
+      reducedMotion: reduced.matches,
+    });
 
     const view = new View({
-      projection: "EPSG:4326",
+      projection: mapProjection,
       center: [0, 0],
       zoom: 1,
       maxZoom: 8,
-      extent,
+      extent: mapExtent,
       showFullExtent: true,
       enableRotation: false,
     });
@@ -48,14 +45,17 @@
       target: target.value,
       controls: [],
       interactions: defaults({ altShiftDragRotate: false, pinchRotate: false }),
-      layers: [image],
+      layers: basemap.layers,
+      pixelRatio: s.power ? 1 : pixelRatio,
+      maxTilesLoading: 2,
       view,
     });
 
+    const el = canvas.value!;
+    const ctx = el.getContext("2d")!;
     const { paint, hits, clusterTargets } = mapMarkers(ctx, s);
     const shade = shadeMap();
 
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const duration = (n: number) => (reduced.matches ? 0 : n);
     let wasMoved = false;
     let pendingFocus = false;
@@ -98,19 +98,23 @@
 
     function draw() {
       if (document.hidden || (s.panel && s.panel !== "Layers" && window.innerWidth <= narrowWidth)) return;
+
       const size = map.getSize();
       if (!size) return;
-      const [w, h] = size as [number, number];
-      const d = Math.min(s.power ? 1 : 2, devicePixelRatio);
 
-      if (el.width !== Math.round(w * d) || el.height !== Math.round(h * d)) {
+      const [w, h] = size as [number, number];
+      const ratio = map.getPixelRatio();
+      const width = Math.round(w * ratio);
+      const height = Math.round(h * ratio);
+
+      if (el.width !== width || el.height !== height) {
         motion.width = w;
         motion.height = h;
-        el.width = Math.round(w * d);
-        el.height = Math.round(h * d);
+        el.width = width;
+        el.height = height;
       }
 
-      ctx.setTransform(d, 0, 0, d, 0, 0);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
       const a = map.getPixelFromCoordinate([-180, 90]),
@@ -240,13 +244,29 @@
 
     const fit = () => {
       pendingFocus = false;
-      view.fit(extent, { padding: [12, 12, 12, 12] });
+      view.fit(mapExtent, { padding: [12, 12, 12, 12] });
       s.mapZoom = null;
       wasMoved = true;
     };
 
     const { request: schedule, dispose } = frameScheduler(draw);
-    map.on("postrender", schedule);
+    let lastExtent: Extent | undefined;
+    let lastResolution: number | undefined;
+
+    // Tile arrivals and fades render the basemap without moving any markers.
+    // The store watchers below still redraw changes to the satellites and UI.
+    function onMapRender({ frameState }: MapEvent) {
+      if (!frameState?.extent) return;
+
+      const { extent, viewState } = frameState;
+      if (lastExtent && equals(lastExtent, extent) && lastResolution === viewState.resolution) return;
+
+      lastExtent = extent;
+      lastResolution = viewState.resolution;
+      schedule();
+    }
+
+    map.on("postrender", onMapRender);
 
     map.on("singleclick", (e) => {
       const [lon, lat] = e.coordinate;
@@ -308,9 +328,16 @@
 
     const effects = [
       watch(
-        () => s.layers.base,
-        () => image.setSource(source()),
+        [() => s.layers.base, () => s.lightGraphics],
+        ([style, lightGraphics]) => basemap.setStyle(style, lightGraphics),
+        { immediate: true },
       ),
+
+      watch(
+        () => s.power,
+        (power) => map.setPixelRatio(power ? 1 : pixelRatio),
+      ),
+
       watch(() => s.layers, schedule, { deep: true }),
 
       watch(
@@ -381,10 +408,11 @@
       target.value?.removeEventListener("wheel", touched);
       target.value?.removeEventListener("touchmove", touched);
       effects.forEach((fn) => fn());
-      map.un("postrender", schedule);
+      map.un("postrender", onMapRender);
       dispose();
       map.setTarget(undefined);
       map.dispose();
+      basemap.dispose();
     };
   });
 
@@ -416,7 +444,7 @@
     class="map-options glass"
   >
     <button
-      v-for="base in ['Dark', 'Light', 'Satellite'] as const"
+      v-for="base in mapStyles"
       :key="base"
       :aria-pressed="s.layers.base === base"
       @click="s.layers.base = base"

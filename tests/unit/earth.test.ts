@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { PerspectiveCamera, Texture, TextureLoader, Vector3 } from "three";
+import { Texture, TextureLoader, Vector3 } from "three";
 import { existsSync } from "node:fs";
-import { adaptExposure, ambientTarget, apparentSun, polarPose } from "../../app/rendering/atmosphere";
+import { adaptExposure, ambientTarget, apparentSun } from "../../app/rendering/atmosphere";
+import { auroraPhase, makeAurora, polarPose } from "../../app/rendering/aurora";
 import { aquaURL, archiveDay, cloudObservation, combinePasses, observationDay } from "../../app/rendering/cloudData";
-import { tileIndex, visibleTiles, textureURL } from "../../app/rendering/terrain";
+import { textureURL } from "../../app/rendering/texturePaths";
 
 describe("Atmosphere and exposure", () => {
   it("bends the apparent Sun away from a grazing limb without changing the solar vector", () => {
@@ -26,6 +27,20 @@ describe("Atmosphere and exposure", () => {
     expect(1 - adaptExposure(1, 0, 0.2)).toBeGreaterThan(adaptExposure(0, 1, 0.2));
     expect(adaptExposure(0, 1, 1)).toBeCloseTo(adaptExposure(adaptExposure(0, 1, 0.5), 1, 0.5));
   });
+});
+
+describe("Polar lights", () => {
+  it("draws a primary and secondary curtain for each hemisphere in one mesh", () => {
+    const aurora = makeAurora({ value: new Vector3(1, 0, 0) }, { value: 0 });
+    const curtains = aurora.geometry.getAttribute("curtain");
+
+    expect(aurora.geometry.instanceCount).toBe(4);
+    expect(aurora.material.forceSinglePass).toBe(true);
+    expect(Array.from(curtains.array)).toEqual([-1, 0, -1, 1, 1, 0, 1, 1]);
+
+    aurora.geometry.dispose();
+    aurora.material.dispose();
+  });
 
   it("frames the night side above the magnetic pole in both seasons", () => {
     for (const y of [-0.4, 0.4]) {
@@ -37,26 +52,14 @@ describe("Atmosphere and exposure", () => {
       expect(eye.cross(direction).length()).toBeCloseTo(1.013, 2);
     }
   });
-});
 
-describe("Local terrain", () => {
-  it("wraps at the antimeridian and keeps each pole within the grid", () => {
-    expect(tileIndex(-180, 90)).toBe(0);
-    expect(tileIndex(180, 90)).toBe(0);
-    expect(tileIndex(-181, -90)).toBe(287);
-    expect(tileIndex(0, 0)).toBe(156);
-    for (let i = 0; i < 288; i++) expect(existsSync("public" + textureURL("detail/" + i))).toBe(true);
-  });
-
-  it("prioritizes the camera center, respects the budget and ignores empty space", () => {
-    const camera = new PerspectiveCamera(55, 2, 0.001, 50);
-    camera.position.set(1.4, 0.06, -0.08);
-    camera.lookAt(0, 0, 0);
-    const ids = visibleTiles(camera, 4);
-    expect(ids[0]).toBe(tileIndex(3, 2));
-    expect(ids.length).toBe(4);
-    camera.lookAt(2, 0, 0);
-    expect(visibleTiles(camera, 4)).toEqual([]);
+  it("keeps the aurora continuous through midnight, rewind and repeat playback", () => {
+    const midnight = Date.UTC(2026, 11, 20) / 1000;
+    const step = auroraPhase(1);
+    expect(step).toBeGreaterThan(0);
+    expect(auroraPhase(midnight + 1)).toBeCloseTo(step);
+    expect(auroraPhase(midnight - 1)).toBeCloseTo(2 * Math.PI - step);
+    expect(auroraPhase(-1)).toBeCloseTo(auroraPhase(midnight - 1));
   });
 });
 

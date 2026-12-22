@@ -59,6 +59,7 @@ for (const device of ["desktop", "phone"] as const) {
     await page.waitForLoadState("networkidle");
     page.off("response", record);
     expect(resources.some((r) => r.url().endsWith("/data/active.csv"))).toBe(true);
+    expect(resources.some((r) => r.url().includes("/textures/surface/"))).toBe(false);
     const download = (await Promise.all(resources.map(transferSize))).reduce((sum, bytes) => sum + bytes, 0);
     const { observe, tap } = controls(page);
     await observe();
@@ -79,6 +80,130 @@ for (const device of ["desktop", "phone"] as const) {
     expect(forecast).toBeLessThan(budget.forecast);
   });
 }
+
+test("desktop Globe upgrades the map on the first zoom and loads tiles on the second", async ({ page }) => {
+  await page.setViewportSize({ width: 1380, height: 820 });
+  const textures: string[] = [];
+  const localTiles = () => textures.filter((url) => url.includes("/textures/surface/"));
+
+  page.on("response", (response) => {
+    if (response.ok() && response.url().includes("/textures/")) textures.push(response.url());
+  });
+
+  await openTracker(page, "?view=Globe&at=2026-12-19T06:10:00.000Z");
+  const { tap } = controls(page);
+  await tap("Fit Earth");
+  await page.waitForLoadState("networkidle");
+  expect(textures.some((url) => url.endsWith("-4096.webp"))).toBe(false);
+
+  await tap("Zoom in");
+  await expect.poll(() => textures.some((url) => url.endsWith("/earth-4096.webp"))).toBe(true);
+  await page.waitForLoadState("networkidle");
+  expect(localTiles()).toHaveLength(0);
+
+  await tap("Zoom in");
+  await expect.poll(() => localTiles().length).toBeGreaterThan(0);
+  await page.waitForLoadState("networkidle");
+  expect(localTiles().length).toBeLessThanOrEqual(9);
+});
+
+test("Map keeps global imagery visible when detailed tiles are unavailable", async ({ page }) => {
+  const requests: string[] = [];
+
+  await page.route("**/textures/surface/**", (route) => {
+    requests.push(route.request().url());
+    return route.fulfill({ status: 404, body: "" });
+  });
+
+  await openTracker(page, "?view=Map");
+  const { tap } = controls(page);
+  await tap("Fit Earth");
+  await tap("Light");
+  for (let i = 0; i < 4; i++) await tap("Zoom in");
+  expect(requests).toHaveLength(0);
+
+  const globalImage = page.waitForResponse((r) => r.url().endsWith("/earth-4096.webp") && r.ok());
+  await tap("Satellite");
+  await globalImage;
+  await expect.poll(() => requests.length).toBeGreaterThan(0);
+  await page.waitForLoadState("networkidle");
+
+  const centerOpacity = () =>
+    page
+      .locator(".ol-viewport canvas")
+      .first()
+      .evaluate((canvas: HTMLCanvasElement) => {
+        const ctx = canvas.getContext("2d")!;
+        return ctx.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3];
+      });
+
+  await expect.poll(centerOpacity).toBe(255);
+  expect(new Set(requests).size).toBe(requests.length);
+});
+
+test("Globe and Ride repaint the canvas in the same frame as every resize", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openTracker(page, "?view=Globe&sat=25544&at=2026-12-19T10:57:20.000Z");
+  const { tap } = controls(page);
+  const canvas = page.locator("canvas.surface");
+  const height = () => canvas.evaluate((element: HTMLCanvasElement) => element.height);
+  const globeHeight = await canvas.evaluate((element) => element.clientHeight);
+  await expect.poll(height).toBe(globeHeight);
+
+  const monitor = await canvas.evaluateHandle((element: HTMLCanvasElement) => {
+    const gl = element.getContext("webgl2")!;
+    const draw = gl.drawElements;
+    const counts = { painted: 0, blank: 0 };
+
+    // Setting either dimension clears the canvas. Draws consume the pending
+    // mutations, so any delivered to the observer left a blank surface.
+    const observer = new MutationObserver(() => counts.blank++);
+    observer.observe(element, { attributeFilter: ["width", "height"] });
+
+    gl.drawElements = function (...args) {
+      draw.apply(this, args);
+      if (observer.takeRecords().length) counts.painted++;
+    };
+
+    return counts;
+  });
+
+  await tap("Ride");
+  await expect.poll(height).toBe(640);
+  await tap("Globe");
+  await expect.poll(height).toBe(globeHeight);
+
+  const counts = await monitor.jsonValue();
+  expect(counts.painted).toBeGreaterThanOrEqual(2);
+  expect(counts.blank).toBe(0);
+});
+
+test("phone Ride limits local image requests and avoids 4K textures", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const textures: string[] = [];
+  const errors: string[] = [];
+
+  page.on("response", (response) => {
+    if (response.url().includes("/textures/")) {
+      textures.push(response.url());
+      if (!response.ok()) errors.push(response.url());
+    }
+  });
+
+  page.on("console", (message) => {
+    if (message.type() === "error" && /shader|webgl/i.test(message.text())) errors.push(message.text());
+  });
+
+  // Freeze the ISS over Los Angeles so every run sees the same coastal lights.
+  await openTracker(page, "?view=Ride&sat=25544&at=2026-12-19T10:57:20.000Z");
+  await controls(page).tap("Down");
+  await expect.poll(() => textures.some((url) => url.endsWith("/surface/344.webp"))).toBe(true);
+  await page.waitForLoadState("networkidle");
+  expect(textures.filter((url) => url.includes("/surface/")).length).toBeLessThanOrEqual(4);
+  expect(textures.some((url) => url.endsWith("-4096.webp"))).toBe(false);
+  expect(errors).toEqual([]);
+});
 
 declare global {
   interface Window {

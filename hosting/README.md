@@ -58,7 +58,9 @@ Open Map and switch between Dark, Light and Satellite. The imagery and place lab
 
 ## Earth imagery
 
-Include the textures/detail directory and all 288 WebP tiles. The site loads local high-resolution images on demand in close views. To check them, switch to Ride, choose Down, then open Layer settings and expand Earth. In Auto or High with Terrain detail enabled at normal speed, look for the High detail status over land.
+Include the entire `textures/surface` directory and the three `textures/lights-*.webp` maps. The 1,152 native tiles serve close views. The `2`, `4` and `8` subdirectories contain 378 additional tiles for wider Globe views. The site requests only the images needed for the current view.
+
+To check the deployment, zoom in on Globe until a region fills the screen. Open Layer settings and expand Earth. In Auto or High with Terrain detail enabled at normal speed, look for the High detail status. Check both edges of the screen, then select the ISS and switch to Ride and Down to verify the native tiles.
 
 The optional NASA daily cloud layer is separate from the orbital catalog. It uses two global image requests from the visitor's browser. If the site has a Content Security Policy, allow https://gibs.earthdata.nasa.gov in connect-src for this feature. No extra server task, API key or paid service is required. The app labels the saved observation if the feed is unavailable. Cloud cover is a dated daily illustration. Auroras and lightning are simulations.
 

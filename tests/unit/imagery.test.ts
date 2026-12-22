@@ -1,69 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ImageLoader, PerspectiveCamera, Texture, TextureLoader } from "three";
-import { terrainCache, visibleTiles } from "../../app/rendering/terrain";
+import { Texture, TextureLoader } from "three";
 import { archiveDay, cloudObservation } from "../../app/rendering/cloudData";
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  vi.useRealTimers();
-});
-
-describe("local detail tiles", () => {
-  const camera = new PerspectiveCamera(55, 2, 0.001, 50);
-  const redraw = vi.fn();
-  let tiles: ReturnType<typeof terrainCache>;
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.stubGlobal("window", { setTimeout });
-    const ctx = { drawImage: vi.fn(), getImageData: () => ({ data: new Uint8ClampedArray([128, 0, 0, 255]) }) };
-    vi.stubGlobal("document", { createElement: () => ({ getContext: () => ctx }) });
-    camera.position.set(1.4, 0.06, -0.08);
-    camera.lookAt(0, 0, 0);
-    redraw.mockClear();
-    tiles = terrainCache(redraw);
-  });
-
-  afterEach(() => tiles.dispose());
-
-  it("waits for the camera to settle, limits concurrent requests and drops late tiles after zooming out", async () => {
-    const pending: Array<() => void> = [];
-    const load = vi.spyOn(ImageLoader.prototype, "loadAsync").mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          pending.push(() => resolve({} as HTMLImageElement));
-        }),
-    );
-    tiles.update(camera, 4, 0, false);
-    await vi.advanceTimersByTimeAsync(239);
-    expect(load).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(load).toHaveBeenCalledTimes(2);
-    pending[0]!();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(load).toHaveBeenCalledTimes(3);
-    expect(tiles.update(camera, 4, 240, true)).toMatch(/High detail/);
-    expect(tiles.uniforms.tileIndex.value[0]!.x).toBe(visibleTiles(camera, 4)[0]);
-    expect(redraw).toHaveBeenCalledOnce();
-    camera.position.set(3, 0, 0);
-    expect(tiles.update(camera, 0, 300, true)).toBe("");
-    pending[1]!();
-    pending[2]!();
-    await vi.advanceTimersByTimeAsync(500);
-    expect(redraw).toHaveBeenCalledOnce();
-    expect(load).toHaveBeenCalledTimes(3);
-    expect(tiles.uniforms.tileIndex.value.every((entry) => entry.x === -1)).toBe(true);
-  });
-
-  it("keeps the global map available without a request loop when local tiles fail", async () => {
-    const load = vi.spyOn(ImageLoader.prototype, "loadAsync").mockRejectedValue(new Error("offline"));
-    tiles.update(camera, 2, 0, true);
-    await vi.advanceTimersByTimeAsync(500);
-    expect(tiles.update(camera, 2, 500, true)).toMatch(/global map/);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(load).toHaveBeenCalledTimes(2);
-  });
 });
 
 describe("optional cloud imagery", () => {

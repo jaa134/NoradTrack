@@ -1,6 +1,6 @@
 import * as T from "three";
 import palette from "../assets/data/aquaPalette.json";
-import { textureURL } from "./terrain";
+import { textureURL } from "./texturePaths";
 
 export const archiveDay = "2026-12-18";
 export const observationDay = (now: number) => new Date(now - 86400000).toISOString().slice(0, 10);

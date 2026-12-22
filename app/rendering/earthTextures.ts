@@ -1,8 +1,27 @@
 import * as T from "three";
 import { makeGlobe } from "./globe";
-import { terrainCache, textureURL } from "./terrain";
+import { textureURL } from "./texturePaths";
+import { createTerrainCache } from "./terrain/cache";
 import { cloudObservation } from "./cloudData";
 import type { useTracker } from "../stores/tracker";
+
+// The file prefix and shader uniform can differ from the logical map name.
+const layers = {
+  earth: { file: "earth", uniform: "day" },
+  night: { file: "lights", uniform: "night" },
+  clouds: { file: "clouds", uniform: "weather" },
+  height: { file: "height", uniform: "heightMap" },
+  atlas: { file: "atlas", uniform: "atlas" },
+} as const;
+
+type Layer = keyof typeof layers;
+
+const earthLayers = ["earth", "night", "clouds", "height"] as const;
+const atlasLayers = ["atlas"] as const;
+
+function mapPath(layer: Layer, size: number) {
+  return `${layers[layer].file}-${size}`;
+}
 
 export function earthTextures(
   s: ReturnType<typeof useTracker>,
@@ -14,6 +33,7 @@ export function earthTextures(
 ) {
   let disposed = false;
   const loader = new T.ImageLoader();
+
   // Give the catalog and UI priority, even on slow mobile connections. Limit the
   // concurrent image decodes and recover from temporary network interruptions.
   const queue: Array<() => Promise<void>> = [];
@@ -21,6 +41,7 @@ export function earthTextures(
 
   function pump() {
     if (disposed || loading >= 2) return;
+
     const start = queue.shift();
     if (!start) return;
     loading++;
@@ -67,65 +88,70 @@ export function earthTextures(
     atlas: new T.Texture(),
     height: new T.Texture(),
   };
-  const queued = new Set<string>();
+
+  const queued = new Set<Layer>();
+  const highResolution = new Map<Layer, T.Texture>();
+  let qualityVersion = 0;
+
+  function activeLayers() {
+    return s.style === "Atlas" ? atlasLayers : earthLayers;
+  }
+
+  function enabled(layer: Layer) {
+    if (layer === "night") return s.showSun;
+    if (layer === "clouds") return s.showClouds;
+    if (layer === "height") return !!renderer && s.earthFX.terrain;
+    return true;
+  }
 
   function loadBase() {
-    function need(name: keyof typeof maps) {
-      if (queued.has(name)) return;
-      queued.add(name);
-      texture(name + "-" + scale, undefined, maps[name]);
-    }
+    for (const layer of activeLayers()) {
+      if (queued.has(layer) || !enabled(layer)) continue;
 
-    if (s.style === "Atlas") {
-      need("atlas");
-      return;
+      queued.add(layer);
+      texture(mapPath(layer, scale), undefined, maps[layer]);
     }
-
-    need("earth");
-    if (s.showSun) need("night");
-    if (s.showClouds) need("clouds");
-    if (renderer && s.earthFX.terrain) need("height");
   }
 
   loadBase();
-  const terrain = terrainCache(request);
+
+  const terrain = createTerrainCache(request);
   const earth = makeGlobe(maps, terrain);
-  const u = earth.uniforms;
-  const hd = new Map<string, T.Texture>();
-  let qualityVersion = 0;
+  const { uniforms } = earth;
 
   function resetTextures() {
     qualityVersion++;
-    for (const t of hd.values()) t.dispose();
-    hd.clear();
-    u.weather.value = maps.clouds;
-    u.day.value = maps.earth;
-    u.night.value = maps.night;
-    u.atlas.value = maps.atlas;
-    u.heightMap.value = maps.height;
+
+    for (const [layer, map] of highResolution) {
+      map.dispose();
+      uniforms[layers[layer].uniform].value = maps[layer];
+    }
+
+    highResolution.clear();
   }
 
   function upgrade() {
     if (!renderer || light()) return;
-    const res = high() && renderer.capabilities.maxTextureSize >= 4096 ? 4096 : 2048;
-    if (res <= scale) return;
-    const version = qualityVersion;
-    const layers = s.style === "Atlas" ? (["atlas"] as const) : (["earth", "night", "clouds", "height"] as const);
 
-    for (const layer of layers) {
-      if (hd.has(layer) || (layer === "clouds" && !s.showClouds) || (layer === "height" && !s.earthFX.terrain))
-        continue;
-      const t = texture(layer + "-" + res, (loaded) => {
+    const resolution = high() && renderer.capabilities.maxTextureSize >= 4096 ? 4096 : 2048;
+    if (resolution <= scale) return;
+
+    const version = qualityVersion;
+
+    for (const layer of activeLayers()) {
+      if (highResolution.has(layer) || !enabled(layer)) continue;
+
+      const map = texture(mapPath(layer, resolution), (loaded) => {
+        // A quality change can invalidate a download while it is in flight.
         if (version !== qualityVersion) {
           loaded.dispose();
           return;
         }
 
-        const key =
-          layer === "clouds" ? "weather" : layer === "earth" ? "day" : layer === "height" ? "heightMap" : layer;
-        u[key].value = loaded;
+        uniforms[layers[layer].uniform].value = loaded;
       });
-      hd.set(layer, t);
+
+      highResolution.set(layer, map);
     }
   }
 
@@ -135,10 +161,10 @@ export function earthTextures(
   async function weather(day: string | null) {
     pending?.abort();
     pending = undefined;
-    u.observed.value = 0;
+    uniforms.observed.value = 0;
     daily?.dispose();
     daily = undefined;
-    u.observations.value = maps.clouds;
+    uniforms.observations.value = maps.clouds;
     s.weatherLabel = "";
     request();
     if (!day || !renderer) return;
@@ -155,8 +181,8 @@ export function earthTextures(
       daily = res.map;
       daily.wrapS = T.RepeatWrapping;
       daily.needsUpdate = true;
-      u.observations.value = daily;
-      u.observed.value = 1;
+      uniforms.observations.value = daily;
+      uniforms.observed.value = 1;
 
       s.weatherLabel =
         (res.archived ? "Saved" : "Aqua MODIS") +
@@ -182,8 +208,8 @@ export function earthTextures(
     earth.noise.dispose();
     moonMap.dispose();
     Object.values(maps).forEach((t) => t.dispose());
-    hd.forEach((t) => t.dispose());
+    highResolution.forEach((map) => map.dispose());
   }
 
-  return { loadBase, earth, terrain, maps, moonMap, u, resetTextures, upgrade, weather, dispose };
+  return { loadBase, earth, terrain, maps, moonMap, resetTextures, upgrade, weather, dispose };
 }

@@ -1,0 +1,330 @@
+import { existsSync } from "node:fs";
+import { ImageLoader, PerspectiveCamera } from "three";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { normal } from "../../app/lib/orbit";
+import { createTerrainCache, type TerrainCache } from "../../app/rendering/terrain/cache";
+import { tileGrid, tileIndex, tileSpans } from "../../app/rendering/terrain/grid";
+import { createTileSelector } from "../../app/rendering/terrain/selection";
+import { textureURL, tileURL } from "../../app/rendering/texturePaths";
+
+let selectTiles: ReturnType<typeof createTileSelector>;
+
+beforeEach(() => {
+  selectTiles = createTileSelector();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("Terrain grids", () => {
+  it("wraps at the antimeridian and keeps each pole within the grid", () => {
+    expect(tileIndex(-180, 90)).toBe(0);
+    expect(tileIndex(180, 90)).toBe(0);
+    expect(tileIndex(-181, -90)).toBe(1151);
+    expect(tileIndex(0, 0)).toBe(600);
+    expect(tileIndex(-117.7, 33.6)).toBe(344);
+  });
+
+  it("includes the complete surface mosaic and global light maps", () => {
+    for (const span of tileSpans) {
+      const count = (tileGrid.columns * tileGrid.rows) / (span * span);
+
+      for (let i = 0; i < count; i++) {
+        expect(existsSync("public" + tileURL(i, span))).toBe(true);
+      }
+    }
+
+    for (const size of [1024, 2048, 4096]) {
+      expect(existsSync("public" + textureURL("lights-" + size))).toBe(true);
+    }
+  });
+});
+
+describe("Terrain selection", () => {
+  function rideTiles(camera: PerspectiveCamera, budget: number, viewportHeight: number) {
+    return selectTiles(camera, { fullViewport: false, budget, viewportHeight }).ids;
+  }
+
+  function globeCamera(lon: number, lat: number, radius: number, aspect = 1450 / 878) {
+    const camera = new PerspectiveCamera(42, aspect, 0.001, 50);
+    camera.position.set(...normal({ lon, lat })).multiplyScalar(radius);
+    camera.lookAt(0, 0, 0);
+    return camera;
+  }
+
+  it("reuses the same selection across frames with equivalent views", () => {
+    const camera = globeCamera(-93, 29, 1.306);
+    const view = { fullViewport: true, budget: 9, viewportHeight: 878 };
+    const initial = selectTiles(camera, view);
+
+    expect(selectTiles(camera, { ...view })).toBe(initial);
+  });
+
+  it.each([{ aspect: 0.5 }, { fov: 50 }, { zoom: 1.4 }])("detects a change in projection to %o", (change) => {
+    const camera = globeCamera(-93, 29, 1.306);
+    const view = { fullViewport: true, budget: 9, viewportHeight: 878 };
+    const initial = selectTiles(camera, view);
+
+    Object.assign(camera, change);
+    expect(selectTiles(camera, view)).not.toBe(initial);
+  });
+
+  it.each([{ viewportHeight: 1266 }, { fullViewport: false }, { budget: 4 }])(
+    "refreshes the selection when the view changes to %o",
+    (change) => {
+      const camera = globeCamera(-93, 29, 1.306);
+      const view = { fullViewport: true, budget: 9, viewportHeight: 878 };
+      const initial = selectTiles(camera, view);
+
+      Object.assign(view, change);
+      expect(selectTiles(camera, view)).not.toBe(initial);
+    },
+  );
+
+  it("prioritizes the camera center, respects the budget and ignores empty space", () => {
+    const camera = new PerspectiveCamera(55, 2, 0.001, 50);
+    camera.position.set(1.4, 0.06, -0.08);
+    camera.lookAt(0, 0, 0);
+
+    const ids = rideTiles(camera, 4, 900);
+    expect(ids[0]).toBe(tileIndex(3, 2));
+    expect(ids.length).toBe(4);
+
+    camera.lookAt(2, 0, 0);
+    expect(rideTiles(camera, 4, 900)).toEqual([]);
+  });
+
+  it.each([720, 820, 1230, 1640])(
+    "keeps detail through the desktop zoom steps at %i render pixels tall",
+    (viewportHeight) => {
+      const camera = globeCamera(-93, 29, 2.146, 1380 / 820);
+      const view = { fullViewport: true, budget: 9, viewportHeight };
+
+      // The second zoom step spans North America. The native tiles alone
+      // would be too dense to display on a standard laptop screen.
+      const overview = selectTiles(camera, view);
+      expect(overview.span).toBe(8);
+      expect(overview.ids.toSorted((a, b) => a - b)).toEqual([0, 1, 2, 6, 7, 8]);
+
+      for (const [radius, expectedSpan] of [
+        [1.674, 4],
+        [1.306, 2],
+        [1.032, 1],
+      ] as const) {
+        camera.position.setLength(radius);
+        const { span, ids } = selectTiles(camera, view);
+
+        expect(span).toBe(expectedSpan);
+        expect(ids).toContain(tileIndex(-93, 29, span));
+        expect(ids.length).toBeLessThanOrEqual(view.budget);
+      }
+    },
+  );
+
+  it("covers both edges of the Gulf of Mexico at one level and returns to full detail on zoom", () => {
+    const camera = globeCamera(-93, 29, 1.306);
+    const view = { fullViewport: true, budget: 9, viewportHeight: 878 };
+    const { span, ids } = selectTiles(camera, view);
+
+    // The viewport crosses five columns and three rows at native resolution.
+    expect(span).toBe(2);
+    expect(ids[0]).toBe(tileIndex(-93, 29, span));
+    expect(ids.toSorted((a, b) => a - b)).toEqual([76, 77, 78, 100, 101, 102]);
+
+    camera.position.setLength(1.08);
+    const close = selectTiles(camera, view);
+    expect(close.span).toBe(1);
+    expect(close.ids).toContain(tileIndex(-93, 29));
+    expect(close.ids.length).toBeLessThanOrEqual(view.budget);
+  });
+
+  it("includes the top and bottom of a portrait globe within four slots", () => {
+    const camera = globeCamera(-89, 29, 1.469, 390 / 844);
+    const { span, ids } = selectTiles(camera, { fullViewport: true, budget: 4, viewportHeight: 1266 });
+    expect(span).toBe(2);
+    expect(ids.toSorted((a, b) => a - b)).toEqual([77, 78, 101, 102]);
+  });
+
+  it("keeps both sides of the date line on the same grid", () => {
+    const camera = globeCamera(179, -39, 1.306);
+    const { span, ids } = selectTiles(camera, { fullViewport: true, budget: 9, viewportHeight: 878 });
+    expect(ids).toContain(tileIndex(179, -39, span));
+    expect(ids).toContain(tileIndex(-179, -39, span));
+    expect(ids.length).toBeLessThanOrEqual(9);
+  });
+
+  it("only downloads detail that the screen can resolve at the current altitude", () => {
+    const camera = new PerspectiveCamera(64, 0.46, 0.001, 50);
+    camera.position.set(0, 0, 1.44);
+
+    expect(rideTiles(camera, 4, 420)).toEqual([]);
+    expect(rideTiles(camera, 4, 1266)).toHaveLength(4);
+    expect(rideTiles(camera, 0, 1266)).toEqual([]);
+
+    camera.position.z = 4.1;
+    expect(rideTiles(camera, 9, 2160)).toEqual([]);
+
+    camera.position.z = 1.066;
+    expect(rideTiles(camera, 4, 420).length).toBeGreaterThan(0);
+  });
+});
+
+describe("Terrain cache", () => {
+  const camera = new PerspectiveCamera(55, 2, 0.001, 50);
+  const redraw = vi.fn();
+  const frame = { fullViewport: false, budget: 4, viewportHeight: 900, reducedMotion: false, now: 0 };
+  let tiles: TerrainCache;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { setTimeout });
+
+    const context = {
+      drawImage: vi.fn(),
+      getImageData: () => ({ data: new Uint8ClampedArray([128, 0, 0, 255]) }),
+    };
+
+    vi.stubGlobal("document", { createElement: vi.fn(() => ({ getContext: () => context })) });
+
+    camera.position.set(1.4, 0.06, -0.08);
+    camera.lookAt(0, 0, 0);
+    redraw.mockClear();
+    tiles = createTerrainCache(redraw);
+  });
+
+  afterEach(() => tiles.dispose());
+
+  it("waits for the camera to settle, limits concurrent requests and drops late tiles after zooming out", async () => {
+    const pending: Array<() => void> = [];
+    const load = vi.spyOn(ImageLoader.prototype, "loadAsync").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          pending.push(() => resolve({} as HTMLImageElement));
+        }),
+    );
+
+    tiles.update(camera, frame);
+    await vi.advanceTimersByTimeAsync(239);
+    expect(load).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(load.mock.calls[0]![0]).toMatch(/^\/textures\/surface\/\d+\.webp$/);
+    expect(tiles.uniforms.tiles.value.image.depth).toBe(4);
+
+    pending[0]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(tiles.update(camera, { ...frame, now: 240, reducedMotion: true })).toMatch(/High detail/);
+    expect(tiles.uniforms.tileSlots.value[0]!.x).toBe(selectTiles(camera, frame).ids[0]);
+    expect(redraw).toHaveBeenCalledOnce();
+
+    camera.position.set(3, 0, 0);
+    expect(tiles.update(camera, { ...frame, budget: 0, now: 300 })).toBe("");
+    pending[1]!();
+    pending[2]!();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(redraw).toHaveBeenCalledOnce();
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(tiles.uniforms.tileSlots.value.every((entry) => entry.x === -1)).toBe(true);
+  });
+
+  it("keeps the settle timer running for small movements inside the same tiles", async () => {
+    const load = vi.spyOn(ImageLoader.prototype, "loadAsync").mockResolvedValue({} as HTMLImageElement);
+    const createCanvas = document.createElement;
+
+    tiles.update(camera, frame);
+    await vi.advanceTimersByTimeAsync(200);
+    camera.position.x += 0.000001;
+    tiles.update(camera, { ...frame, now: 200 });
+
+    expect(createCanvas).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(40);
+    expect(load).toHaveBeenCalledTimes(4);
+    expect(createCanvas).toHaveBeenCalledOnce();
+  });
+
+  it("fades tiles in once and skips the fade for reduced motion", async () => {
+    vi.spyOn(ImageLoader.prototype, "loadAsync").mockResolvedValue({} as HTMLImageElement);
+    tiles.update(camera, frame);
+    await vi.advanceTimersByTimeAsync(240);
+
+    const layer = tiles.uniforms.tileSlots.value[0]!;
+    const now = performance.now();
+    redraw.mockClear();
+
+    tiles.update(camera, { ...frame, now: now + 180 });
+    expect(layer.y).toBeCloseTo(0.5);
+    expect(redraw).toHaveBeenCalledOnce();
+
+    tiles.update(camera, { ...frame, now: now + 180, reducedMotion: true });
+    expect(layer.y).toBe(1);
+    expect(redraw).toHaveBeenCalledOnce();
+  });
+
+  it("resizes the cache when changing quality and releases it when detail is disabled", async () => {
+    const load = vi.spyOn(ImageLoader.prototype, "loadAsync").mockResolvedValue({} as HTMLImageElement);
+    tiles.update(camera, { ...frame, budget: 9 });
+    expect(tiles.uniforms.tiles.value.image.depth).toBe(9);
+
+    tiles.update(camera, frame);
+    await vi.advanceTimersByTimeAsync(240);
+    expect(load).toHaveBeenCalledTimes(4);
+    expect(tiles.uniforms.tiles.value.image.depth).toBe(4);
+    expect(tiles.uniforms.hasLocalTiles.value).toBe(true);
+
+    tiles.update(camera, { ...frame, budget: 0 });
+    expect(tiles.uniforms.hasLocalTiles.value).toBe(false);
+    expect(tiles.uniforms.tiles.value.image.width).toBe(1);
+  });
+
+  it("reuses the texture but discards a late image with the same ID from another level", async () => {
+    const globe = new PerspectiveCamera(42, 1450 / 878, 0.001, 50);
+    const view = { ...frame, fullViewport: true, budget: 9, viewportHeight: 878 };
+    const image = {} as HTMLImageElement;
+    const overview = Promise.withResolvers<HTMLImageElement>();
+    const load = vi
+      .spyOn(ImageLoader.prototype, "loadAsync")
+      .mockReturnValueOnce(overview.promise)
+      .mockResolvedValue(image);
+
+    globe.position.set(...normal({ lon: -93, lat: 29 })).multiplyScalar(1.306);
+    globe.lookAt(0, 0, 0);
+    tiles.update(globe, view);
+    await vi.advanceTimersByTimeAsync(240);
+    expect(load).toHaveBeenCalledWith("/textures/surface/2/101.webp");
+    expect(tiles.uniforms.tileGridSize.value.toArray()).toEqual([24, 12]);
+    const texture = tiles.uniforms.tiles.value;
+
+    // Zoom in to the Arctic, where the native grid also uses tile 101.
+    globe.position.set(...normal({ lon: -138.75, lat: 71.25 })).multiplyScalar(1.04);
+    globe.lookAt(0, 0, 0);
+    tiles.update(globe, view);
+    expect(tiles.uniforms.tiles.value).toBe(texture);
+    expect(tiles.uniforms.tileGridSize.value.toArray()).toEqual([48, 24]);
+    expect(tiles.uniforms.tileSlots.value.every((entry) => entry.x === -1)).toBe(true);
+
+    // The new request must be able to start while the old one is pending.
+    await vi.advanceTimersByTimeAsync(240);
+    expect(load).toHaveBeenCalledWith("/textures/surface/101.webp");
+    expect(tiles.uniforms.tileSlots.value.some((entry) => entry.x === 101)).toBe(true);
+
+    const version = texture.version;
+    overview.resolve(image);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(texture.version).toBe(version);
+  });
+
+  it("keeps the global map available without a request loop when local tiles fail", async () => {
+    const load = vi.spyOn(ImageLoader.prototype, "loadAsync").mockRejectedValue(new Error("offline"));
+
+    tiles.update(camera, { ...frame, budget: 2 });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(tiles.update(camera, { ...frame, budget: 2, now: 500 })).toMatch(/global map/);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+});
