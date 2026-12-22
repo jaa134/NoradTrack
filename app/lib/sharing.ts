@@ -1,14 +1,12 @@
 import type { Mode } from "../stores/tracker";
 import { satelliteName } from "./display";
+import { buildExplorerUrl } from "./explorerUrl";
 
 export async function shareSatellite(id: number, name: string | undefined, view: Mode, at?: number) {
   if (location.protocol === "file:") return "Sharing is available on the hosted site.";
 
   // Build the link from scratch so incoming query strings and observer coordinates stay private.
-  const url = new URL(location.origin + location.pathname);
-  url.searchParams.set("sat", String(id));
-  url.searchParams.set("view", view);
-  if (at !== undefined) url.searchParams.set("at", new Date(at).toISOString());
+  const url = buildExplorerUrl(location.origin + location.pathname, { satellite: id, view, at });
   const data = { title: satelliteName(id, name) + " · NoradTrack", url: url.href };
 
   try {

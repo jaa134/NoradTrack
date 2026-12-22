@@ -1,0 +1,121 @@
+import { expect } from "@playwright/test";
+import { controls, offline, openTracker, test } from "./explorer";
+
+test.skip(offline, "Address bar updates require the hosted site");
+
+declare global {
+  interface Window {
+    firstExplorerTab?: string;
+  }
+}
+
+test("the linked tab is selected on the first render and on refresh", async ({ page }) => {
+  // A normal locator assertion can miss Globe appearing for a single render.
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const active = document.querySelector('nav[aria-label="Viewpoint"] button[aria-pressed="true"]');
+      if (!active) return;
+
+      window.firstExplorerTab = active.textContent?.trim();
+      observer.disconnect();
+    });
+
+    observer.observe(document, { childList: true, subtree: true });
+  });
+
+  const firstTab = () => page.evaluate(() => window.firstExplorerTab);
+  await openTracker(page, "?view=Map&sat=48274");
+  expect(await firstTab()).toBe("Map");
+
+  await page.reload();
+  await expect.poll(firstTab).toBe("Map");
+  await expect(page.locator(".summary")).toContainText("NORAD 48274");
+});
+
+test("the address bar restores views, selections and cleared tracking through history", async ({ page }) => {
+  const { tap, button } = controls(page);
+  const summary = page.locator(".summary");
+  const search = page.getByRole("searchbox");
+
+  async function expectSelection(view: string, satellite: string) {
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get("view") === view && url.searchParams.get("sat") === satellite,
+    );
+
+    await expect(button(view)).toHaveAttribute("aria-pressed", "true");
+
+    if (satellite === "none") await expect(summary).toHaveCount(0);
+    else await expect(summary).toContainText("NORAD " + satellite);
+  }
+
+  await openTracker(page);
+  await expectSelection("Globe", "25544");
+
+  await tap("Map");
+  await expectSelection("Map", "25544");
+
+  await tap("Find a satellite");
+  await search.fill("48274");
+  await search.press("Enter");
+  await expectSelection("Map", "48274");
+
+  await page.goBack();
+  await expectSelection("Map", "25544");
+  await page.goBack();
+  await expectSelection("Globe", "25544");
+
+  await page.goForward();
+  await expectSelection("Map", "25544");
+  await page.goForward();
+  await expectSelection("Map", "48274");
+
+  // Clearing Ride returns to Globe. One Back must restore both fields.
+  await tap("Ride");
+  await expectSelection("Ride", "48274");
+  await tap("Clear selection");
+  await expectSelection("Globe", "none");
+
+  await page.reload();
+  await expectSelection("Globe", "none");
+  await page.goBack();
+  await expectSelection("Ride", "48274");
+});
+
+test("timeline previews replace the current address and Go live removes the time", async ({ page }) => {
+  const { tap, button } = controls(page);
+  const slider = page.getByRole("slider", { name: "Time relative to now in minutes" });
+
+  await openTracker(page);
+  await tap("Map");
+  await tap("Pause");
+  await expect(page).toHaveURL((url) => url.searchParams.get("at") === "2026-12-19T20:05:00.000Z");
+
+  await tap("Expand timeline");
+  await slider.press("ArrowLeft");
+  await slider.press("ArrowLeft");
+  await expect(page).toHaveURL((url) => url.searchParams.get("at") === "2026-12-19T20:03:00.000Z");
+
+  await page.reload();
+  await expect(button("Play")).toBeVisible();
+  await tap("Go live");
+  await expect(page).toHaveURL((url) => !url.searchParams.has("at"));
+
+  await page.goBack();
+  await expect(button("Globe")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a missing satellite is corrected without adding history or losing the rest of the URL", async ({ page }) => {
+  await openTracker(page, "?view=Map&sat=48274");
+  const previousUrl = page.url();
+
+  await openTracker(page, "?view=Map&sat=999999998&source=guide#demo");
+
+  await expect(page).toHaveURL((url) => {
+    const params = url.searchParams;
+    return params.get("sat") === "25544" && params.get("source") === "guide" && url.hash === "#demo";
+  });
+
+  await expect(page.locator(".summary")).toContainText("NORAD 25544");
+  await page.goBack();
+  await expect(page).toHaveURL(previousUrl);
+});

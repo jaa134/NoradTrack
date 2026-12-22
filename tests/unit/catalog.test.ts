@@ -138,6 +138,24 @@ describe("catalog updates", () => {
     expect(current.last).toMatchObject({ id: 25544, interpolate: true, path: true });
   });
 
+  it("requests one frame when history restores a view, satellite and preview time together", async () => {
+    const worker = await load();
+    worker.reply({ type: "frame", generation: worker.last.generation, result: frame });
+    worker.postMessage.mockClear();
+
+    const restored = { ...frame, id: 25545, time: epoch + 60000 };
+    s.select(restored.id, false);
+    s.changeMode("Map");
+    s.jump(restored.time);
+    await nextTick();
+
+    expect(worker.last).toMatchObject({ type: "frame", id: restored.id, time: restored.time });
+    worker.reply({ type: "frame", generation: worker.last.generation, result: restored });
+
+    expect(worker.postMessage).toHaveBeenCalledOnce();
+    expect(s.data).toBe(restored);
+  });
+
   it("discards a late frame after a mode change and requests only the selected slot for Sky", async () => {
     const worker = await load();
     const old = worker.last;

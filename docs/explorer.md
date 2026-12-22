@@ -4,6 +4,7 @@
 
 - Globe opens with the selected satellite in view. The blue dots are satellites. Drag to orbit Earth, pinch or scroll to zoom, and select a dot to view its details. Tap × beside the star on the tracking card to clear the selection. Clearing it in Ride returns you to Globe. Your favorites stay saved. When a selected object moves behind Earth or outside the view, use the crosshair on its card to center it. Search by name, object ID or NORAD ID. ISS, Tiangong and Hubble also appear under their common names. The details panel includes the catalog name. Press / for search and Escape to close a panel.
 - Switch between Globe, Map, Ride, Sky and Radar. Globe and Ride share a camera transition that respects the device’s reduced-motion preference. Switching views keeps the selected satellite and time.
+- Bookmark the current address to reopen the same view and satellite. Back and Forward move through changes to either one. Clearing the selection sets `sat=none`, so the tracking card stays closed after a refresh.
 - On desktop, collapse the sidebar for more space and select an object to open its details. On phones, use the bottom bar to change views. The top controls fade while you drag the globe, map or sky and return when you lift your finger. Swipe down on a panel header to close it. Layer settings includes Battery saver and optional Touch feedback on devices that support vibration.
 - With panels closed, keys 1–5 switch to Globe, Map, Ride, Sky and Radar in that order. B toggles the sidebar, L opens Layers, T opens Tonight and F opens Finder once a location is set. Space pauses or resumes playback when a control is not focused. Expand the timeline to play a full day in one minute.
 
@@ -20,6 +21,7 @@
 
 - Times use the device’s time zone and a 24-hour clock, even when you select a distant observation point. Pause time, drag the timeline or choose a positive or negative rate. Select the clock to see today and the next seven dates. Selecting a date uses the current local time of day on that date. Press Escape or tap outside the timeline to collapse it. Go live resynchronizes with the device clock.
 - Open a satellite’s details and choose **Share** to open your device’s sharing menu. If the menu is unavailable, NoradTrack copies the link or displays it for you to copy. Canceling the menu leaves your clipboard untouched.
+- Pausing or moving the timeline updates the current address without adding a history entry. The timestamp stays fixed during playback. Pause again to bookmark a later moment, or choose **Go live** to remove the timestamp.
 - Links include the selected satellite and view. Paused or simulated links include the chosen instant. Observer coordinates stay private. Link previews use the same NoradTrack artwork for every satellite.
 
 ## Tonight, Sky and Radar

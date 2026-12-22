@@ -50,7 +50,7 @@ export default defineConfig({
     },
     ...(["firefox", "webkit"] as const).map((browserName) => ({
       name: browserName,
-      testMatch: /e2e\/(explorer|observing)\.spec\.ts/,
+      testMatch: /e2e\/(explorer|history|observing)\.spec\.ts/,
       use: { browserName, viewport },
     })),
     ...["visual", "accessibility", "performance"].map((name) => ({

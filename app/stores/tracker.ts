@@ -5,7 +5,7 @@ import { playback } from "../tracking/playback";
 import { catalogFeed } from "../tracking/catalog";
 import type { Lens } from "../rendering/camera";
 import { defineStore } from "pinia";
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { includes, type Frame, type Group, type ObjectInfo, type Pass, type Place, type Sample } from "../lib/orbit";
 
 export type Mode = "Radar" | "Globe" | "Map" | "Ride" | "Sky";
@@ -109,9 +109,16 @@ export const useTracker = defineStore("tracker", () => {
     zoomToken = ref(0),
     homeToken = ref(0);
 
+  // History can restore the time, view and satellite together. Let the catalog
+  // watcher request the updated frame first. The feed skips a second request
+  // while the worker is busy.
+  function requestPlaybackFrame() {
+    void nextTick(feed.post);
+  }
+
   const { dayLapse, rate, live, time, now, clockText, jump, playPass, realtime, run } = playback(
     passWindow,
-    () => feed.post(),
+    requestPlaybackFrame,
     () => feed.sent(),
     () => {
       if (!rate.value) return 1;

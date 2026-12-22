@@ -22,13 +22,18 @@
     PhNavigationArrow,
     PhMoon,
   } from "@phosphor-icons/vue";
-  import { useTracker, type Mode } from "./stores/tracker";
+  import { useTracker } from "./stores/tracker";
   import { catalogLimits } from "./lib/catalogPolicy";
   import { compass } from "./lib/orbit";
   import { useExplorerControls } from "./composables/useExplorerControls";
+  import { useExplorerHistory } from "./composables/useExplorerHistory";
   import { views } from "./lib/views";
 
   const s = useTracker();
+
+  onMounted(s.start);
+  onBeforeUnmount(s.stop);
+  useExplorerHistory(s);
 
   const { clean, collapsed, expanded, closeTimelineOutside, setTimeline, toggleClean, pass, playPause, open, onMode } =
     useExplorerControls(s);
@@ -101,24 +106,6 @@
   }
 
   watch([() => s.mode, () => s.panel, clean], endExplore);
-
-  onMounted(() => {
-    s.start();
-    const params = new URLSearchParams(location.search);
-
-    const id = Number(params.get("sat"));
-    if (Number.isSafeInteger(id) && id > 0) s.select(id, false);
-
-    const mode = params.get("view");
-    if (views.some((v) => v[0] === mode)) s.changeMode(mode as Mode);
-
-    const t = Date.parse(params.get("at") || "");
-    if (Number.isFinite(t)) s.jump(t);
-  });
-
-  onBeforeUnmount(() => {
-    s.stop();
-  });
 </script>
 
 <template>
