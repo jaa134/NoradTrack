@@ -46,8 +46,6 @@ The [city lights shader](../app/rendering/shaders/cityLights.glsl) samples two m
 
 The [ocean reflection](../app/rendering/shaders/ocean.glsl) estimates water coverage from the surface colors and reuses the cloud noise texture. The ripples follow Earth coordinates and fade below pixel size.
 
-The [camera](../app/rendering/viewpoint.ts) supplies a spacecraft pose only for Chase. The [Chase renderer](../app/rendering/chase.ts) builds the model on demand and reuses it until the model changes. Both the spacecraft and the [solar halo](../app/rendering/space.ts) use the [visible fraction of the Sun](../app/rendering/solarDisc.ts), each from its own position.
-
 The [cloud lighting shader](../app/rendering/shaders/cloudLight.glsl) estimates where Earth blocks grazing sunlight. Volumetric clouds use the height of each sample already taken along the ray. Flat clouds estimate height from coverage.
 
 The aurora draws two curtains per hemisphere in a single instanced mesh. In the [vertex shader](../app/rendering/shaders/aurora.vert.glsl), `minimumSectorStrength` controls the dim side of each oval before daylight and local activity affect its brightness.
@@ -71,6 +69,55 @@ To reproduce the Atlas files, follow the [same grid](../app/rendering/terrain/gr
 - Project the source rings onto a longitude and latitude grid starting at 180° W, 90° N. Each 900 × 900 tile covers **899 intervals**. Write the common row and column to both neighbors, including the wrapped date line. Sample the separate 1024, 2048 and 4096 global maps at pixel centers.
 - Find each sample's shortest distance to a polygon edge in grid units. Ignore the artificial segments closing polygons along the antimeridian and South Pole. Distances are positive on land and negative over water. Clamp to ±2, round to the nearest sixteenth and encode lossless RGB WebP.
 - For signed distance `d`, red holds `(d + 2) / 4`, green holds `d + 0.5` and blue holds `1.15 - abs(d)`. Clamp each channel to 0–1 before converting to bytes. The [shader](../app/rendering/shaders/atlas.glsl) uses red for sharp close-ups, green and blue for distant land and border coverage. It draws the 15° grid separately.
+
+## Chase spacecraft
+
+The [catalog](../app/rendering/chase/catalog.ts) checks mission IDs first, then matches names to spacecraft families. Unmatched objects share a generic satellite. The [reference list](calculations.md#spacecraft-references) describes the source for each design.
+
+### Cameras and lighting
+
+The [renderer](../app/rendering/chase/renderer.ts) draws the spacecraft after Earth, using a separate camera. This keeps small parts visible and lets users zoom in on the model while geographic labels stay anchored to Earth. The [Earth camera](../app/composables/useSpaceCamera.ts) adjusts its near plane with distance to keep clouds separate from the surface at GPS altitude.
+
+The [lighting shader](../app/rendering/shaders/spacecraft.glsl) samples the existing day and cloud maps along the reflected view direction. Both the spacecraft and the [solar halo](../app/rendering/space.ts) use the [visible fraction of the Sun](../app/rendering/solarDisc.ts), each from its own position. [Shadows](../app/rendering/chase/lighting.ts) update when the Sun or spacecraft rotates. Orbiting a paused spacecraft reuses the shadow map.
+
+### Loading and graphics quality
+
+The [model controller](../app/rendering/chase/model.ts) starts a [download](../app/rendering/chase/assets.ts) when the camera moves into Chase. It reuses the current model across camera changes and cancels obsolete requests. While a replacement loads, the current model keeps its shadow resolution. Browsing the catalog and viewing Globe require no model downloads.
+
+The [transition](../app/rendering/chase/reveal.ts) runs on display time so it can finish while playback is paused.
+
+- After 150 ms the [preview shader](../app/rendering/shaders/spacecraftPreview.glsl) cools the model’s colors and moves a soft band of light across it. Reduced motion skips the band.
+- The renderer draws the detailed model once at zero opacity to prepare its textures before the 320 ms dissolve. Fast downloads skip the preview and use a shorter fade.
+- If the download fails, the preview returns to its original colors. If an upgrade fails, the current model stays visible.
+
+| Model             |    Compact |   Standard |       High |
+| ----------------- | ---------: | ---------: | ---------: |
+| ISS               |    1.13 MB |    2.58 MB |    5.41 MB |
+| Hubble            |     346 KB |     494 KB |     737 KB |
+| Tiangong          |     484 KB |     663 KB |     892 KB |
+| Gravitas          |     231 KB |     342 KB |     573 KB |
+| YAM-3, 5, 6       |     207 KB |     312 KB |     520 KB |
+| YAM-7             |     195 KB |     293 KB |     495 KB |
+| YAM-8, 9          |     256 KB |     372 KB |     580 KB |
+| YAM-10 through 19 |     315 KB |     455 KB |     687 KB |
+| LAGEOS            |     560 KB |     876 KB |    1.14 MB |
+| Other families    | 117–239 KB | 177–371 KB | 268–583 KB |
+| Generic           |     160 KB |     258 KB |     452 KB |
+
+The shadow maps are 512, 1,024 and 2,048 pixels square respectively. The largest textures are 1,024, 2,048 and 3,072 pixels wide. Light graphics, Battery saver and automatic data saving use the [lightweight previews](../app/rendering/chase/previews/index.ts) alone.
+
+### Adding a spacecraft
+
+1. Register the filename and mission IDs or family pattern in the [catalog](../app/rendering/chase/catalog.ts). Add a matching builder to the appropriate [preview family](../app/rendering/chase/previews) using the [shared parts](../app/rendering/chase/previews/parts.ts).
+2. Center the preview and detailed mesh on the origin at a span of roughly 12 units. Align panel wings with the X axis when possible.
+3. Preserve thin edges and texture coordinates during simplification. Bake ambient occlusion into vertex colors and combine the parts into a single mesh with one material.
+4. Embed WebP maps for base color, normals and combined roughness and metalness. Use Meshopt compression and keep the [source credit](calculations.md#credits) in each [GLB](../public/models). Export all three variants with the suffixes `-compact.glb`, `-standard.glb` and `-high.glb`.
+
+The [catalog tests](../tests/unit/spacecraftCatalog.test.ts) check mission matching, graphics tiers and file coverage. The [asset tests](../tests/unit/spacecraft.test.ts) decode every mesh and check vertex indices, embedded WebP headers, preview bounds, download sizes and triangle counts.
+
+The [loading tests](../tests/unit/chase.test.ts) cover replacement, cancellation and recovery. The [rendering tests](../tests/unit/chaseRendering.test.ts) cover shadows, transitions and drawing failures.
+
+The [Chase browser tests](../tests/e2e/chase.spec.ts) verify that desktop and mobile browsers draw the selected mesh. The [visual tests](../tests/quality/visual.spec.ts) check the ISS transition during paused playback and cloud stability at GPS altitude.
 
 ## Ride locations
 

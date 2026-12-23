@@ -2,6 +2,7 @@ import * as T from "three";
 import type { Ref } from "vue";
 import type { Place } from "../lib/orbit";
 import { flightTilt, type Lens } from "./camera";
+import { bindChaseZoom } from "./chase/zoom";
 import { drift } from "./orbitLayers";
 import type { useTracker } from "../stores/tracker";
 
@@ -23,7 +24,8 @@ export function surfaceAt(camera: T.PerspectiveCamera, x: number, y: number): Pl
 
 interface SceneControls {
   aim: Ref<{ yaw: number; pitch: number }>;
-  setLens: (lens: Lens) => void;
+  zoom: Ref<number>;
+  recenter: () => void;
   ride: () => boolean;
   project: (point: T.Vector3) => T.Vector3 | null;
   pickSurface: (x: number, y: number) => void;
@@ -45,9 +47,10 @@ const tapRadius = 5;
 export function bindSceneInput(
   canvas: HTMLCanvasElement,
   s: ReturnType<typeof useTracker>,
-  { aim, setLens, ride, project, pickSurface, canPick }: SceneControls,
+  { aim, zoom, recenter, ride, project, pickSurface, canPick }: SceneControls,
 ) {
   let gesture: Gesture | null = null;
+  const chaseZoom = bindChaseZoom(canvas, zoom, () => ride() && s.lens === "Chase");
 
   function pointCamera(yaw: number, pitch: number) {
     if (s.lens !== "Chase") {
@@ -67,6 +70,8 @@ export function bindSceneInput(
   }
 
   canvas.onpointerdown = (e) => {
+    chaseZoom.start(e);
+
     // A second finger turns a tap into a multi-touch gesture.
     if (!e.isPrimary || e.button !== 0) {
       gesture = null;
@@ -80,6 +85,7 @@ export function bindSceneInput(
   };
 
   canvas.onpointermove = (e) => {
+    chaseZoom.move(e);
     if (!gesture || e.pointerId !== gesture.id) return;
 
     const dx = e.clientX - gesture.x;
@@ -105,6 +111,7 @@ export function bindSceneInput(
   };
 
   function cancelGesture(e: PointerEvent) {
+    chaseZoom.end(e);
     if (gesture?.id === e.pointerId) gesture = null;
   }
 
@@ -112,11 +119,11 @@ export function bindSceneInput(
   canvas.onlostpointercapture = cancelGesture;
 
   canvas.onkeydown = (e) => {
-    if (!ride()) return;
+    if (!ride() || chaseZoom.key(e)) return;
 
     if (e.key === "Home") {
       e.preventDefault();
-      setLens(s.lens);
+      recenter();
       return;
     }
 
@@ -130,6 +137,7 @@ export function bindSceneInput(
   };
 
   canvas.onpointerup = (e) => {
+    chaseZoom.end(e);
     if (!gesture || gesture.id !== e.pointerId) return;
 
     const start = gesture;
@@ -203,6 +211,7 @@ export function bindSceneInput(
   };
 
   return () => {
+    chaseZoom.dispose();
     canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = null;
     canvas.onpointercancel = canvas.onlostpointercapture = null;
     canvas.onkeydown = null;

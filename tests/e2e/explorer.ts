@@ -46,6 +46,10 @@ export const test = base.extend({
   },
 });
 
+export function pausedOrbit(id: number, view: "Ride" | "Globe" = "Ride") {
+  return `?view=${view}&sat=${id}&at=2026-12-20T05:40:40.000Z`;
+}
+
 export async function openTracker(page: Page, url = "") {
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => window.lastFrame?.detail, undefined, { timeout: 25000 });

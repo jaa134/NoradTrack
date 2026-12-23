@@ -81,8 +81,8 @@ export function rideLabelLayout() {
     camera: PerspectiveCamera,
     width: number,
     height: number,
-    chase: boolean,
     controls: readonly Bounds[] = [],
+    chaseZoom = 0,
   ) {
     const reusable = previous;
     previous = visible;
@@ -100,13 +100,13 @@ export function rideLabelLayout() {
 
     const eye = camera.position;
     const minElevation = horizonThreshold(camera, height);
-    const modelSize = Math.min(width, height);
+    const modelSize = Math.min(width, height) * chaseZoom;
 
     function fits(x: number, halfWidth: number, top: number, bottom: number) {
       if (x < halfWidth || x > width - halfWidth || top < 8 || bottom > height - 12) return false;
 
       if (
-        chase &&
+        modelSize > 0 &&
         Math.abs(x - width / 2) < modelSize * 0.34 + halfWidth &&
         top < height / 2 + modelSize * 0.24 &&
         bottom > height / 2 - modelSize * 0.24

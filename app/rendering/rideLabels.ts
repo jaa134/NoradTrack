@@ -50,8 +50,8 @@ export function createRideLabels(host: HTMLElement, request: () => void) {
     return { marker, title, detail };
   });
 
-  function draw(camera: PerspectiveCamera, width: number, height: number, chase: boolean) {
-    const labels = layout(camera, width, height, chase, controls.bounds);
+  function draw(camera: PerspectiveCamera, width: number, height: number, chaseZoom: number) {
+    const labels = layout(camera, width, height, controls.bounds, chaseZoom);
 
     // Move the same handful of elements without measuring DOM layout or
     // sending the entire atlas through Vue's reactive state each frame.

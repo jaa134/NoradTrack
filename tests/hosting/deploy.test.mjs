@@ -72,12 +72,13 @@ function checkout(t, liveCatalog) {
     "_nuxt/propagation-test.js": "position",
     "_nuxt/predict-test.js": "forecast",
     "textures/earth-1024.webp": "imagery",
+    "models/iss-compact.glb": "spacecraft",
   };
 
   for (const [file, body] of Object.entries(files)) {
     write(join(release, file), body);
 
-    if (file.startsWith("data/") || file.startsWith("textures/")) write(join(cwd, "public", file), body);
+    if (/^(data|textures|models)\//.test(file)) write(join(cwd, "public", file), body);
   }
 
   git("add", ".");
@@ -199,7 +200,15 @@ test("server secrets, altered rules, symlinks and incomplete releases fail befor
   assert.equal(publish().status, 0);
   const first = production("rev-parse");
 
-  for (const file of [".env", "_nuxt/.hidden/file.js", "update-catalog.php", ".htaccess", "icons/unlisted.png"]) {
+  for (const file of [
+    ".env",
+    "_nuxt/.hidden/file.js",
+    "update-catalog.php",
+    ".htaccess",
+    "icons/unlisted.png",
+    "models/source.fbx",
+    "models/source.glb",
+  ]) {
     write(join(release, file), "unapproved");
     assert.notEqual(publish().status, 0);
     rmSync(join(release, file.startsWith("_nuxt/") ? "_nuxt/.hidden" : file), { recursive: true });
@@ -220,6 +229,7 @@ test("server secrets, altered rules, symlinks and incomplete releases fail befor
     "_nuxt/propagation-test.js",
     "_nuxt/main.js",
     "textures/earth-1024.webp",
+    "models/iss-compact.glb",
   ]) {
     const path = join(release, file);
     const original = readFileSync(path);

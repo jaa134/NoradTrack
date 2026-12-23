@@ -1,16 +1,37 @@
-import { expect } from "@playwright/test";
-import { controls, openTracker, test } from "./explorer";
+import { expect, type Page } from "@playwright/test";
+import { controls, openTracker, pausedOrbit, test } from "./explorer";
 
-const overEurope = "?view=Ride&sat=25544&at=2026-12-20T05:40:40.000Z";
+const overEurope = pausedOrbit(25544);
+
+async function lookAhead(page: Page) {
+  await controls(page).tap("Ahead");
+  // A city can be visible in both lenses. Wait for its new screen position.
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+}
+
+test("Ride falls back to Ahead when WebGL 2 is unavailable", async ({ page }) => {
+  await page.addInitScript(() => {
+    const canvas = HTMLCanvasElement.prototype;
+
+    canvas.getContext = new Proxy(canvas.getContext, {
+      apply(getContext, target, args) {
+        return args[0] === "webgl2" ? null : Reflect.apply(getContext, target, args);
+      },
+    });
+  });
+
+  await openTracker(page, overEurope);
+  await expect(page.locator(".ride-controls button")).toHaveText(["Ahead", "Down"]);
+  await expect(controls(page).button("Ahead")).toHaveAttribute("aria-pressed", "true");
+});
 
 test("Ride shows the country of a tapped city and clears the pin on a second tap", async ({ page }) => {
   await openTracker(page, overEurope);
-  const { tap, mobile, button, reachable } = controls(page);
+  const { tap, mobile, button } = controls(page);
   const city = page.locator(".ride-labels .city").filter({ hasText: "Berlin" });
   const pin = page.locator(".ride-labels .pin");
 
-  await reachable(".ride-controls button");
-  await expect(page.locator(".ride-controls button")).toHaveText(["Ahead", "Down", "Chase"]);
+  await lookAhead(page);
   await expect(city).toBeVisible();
 
   // The label passes pointer events through to the same canvas that handles drags.
@@ -37,6 +58,7 @@ test.describe("landscape Ride", () => {
 
   test("a pin near the camera controls opens below its city", async ({ page }) => {
     await openTracker(page, overEurope);
+    await lookAhead(page);
     const city = page.locator(".ride-labels .city").filter({ hasText: "Berlin" });
     await expect(city).toBeVisible();
     const box = (await city.boundingBox())!;
@@ -54,10 +76,13 @@ test.describe("landscape Ride", () => {
   });
 });
 
-test("Chase orbits the satellite on drag and stays selected after recentering", async ({ page }) => {
-  const { tap, button, mobile, viewport } = controls(page);
+test("Ride opens in Chase and stays in Chase after dragging and recentering", async ({ page }) => {
+  const { tap, button, mobile, viewport, reachable } = controls(page);
   await openTracker(page, overEurope);
-  await tap("Chase");
+  await reachable(".ride-controls button");
+  await expect(page.locator(".ride-controls button")).toHaveText(["Chase", "Ahead", "Down"]);
+  await expect(button("Chase")).toHaveAttribute("aria-pressed", "true");
+
   const x = Math.round(viewport.width * 0.35);
   const y = Math.round(viewport.height * 0.48);
 
@@ -93,6 +118,7 @@ test("Ride geographic labels switch immediately and remember the setting on relo
   const toggle = page.getByRole("checkbox", { name: "Geographic labels" });
 
   await openTracker(page, overEurope);
+  await lookAhead(page);
   await expect(berlin).toBeVisible();
   await tap("Layer settings");
   await expect(toggle).toBeChecked();
@@ -103,6 +129,7 @@ test("Ride geographic labels switch immediately and remember the setting on relo
 
   await page.reload();
   await expect(page.locator(".ride-meta")).toBeVisible();
+  await lookAhead(page);
   await expect(labels).toHaveCount(0);
   await tap("Layer settings");
   await expect(toggle).not.toBeChecked();
@@ -127,9 +154,11 @@ test("Ride geographic labels switch immediately and remember the setting on relo
 });
 
 test("Ride keeps the lens controls, recenter and pause state accessible across layout changes", async ({ page }) => {
-  const { tap, reachable, capture, button } = controls(page);
-  await openTracker(page, overEurope);
-  await tap("Chase");
+  const { reachable, capture, button } = controls(page);
+  // Exercise a long family name alongside the recenter button at the sidebar breakpoint.
+  await openTracker(page, pausedOrbit(64580));
+  await expect(page.locator(".ride-meta small")).toContainText("YAM · EarthDaily");
+  await expect(button("Chase")).toHaveAttribute("aria-pressed", "true");
   await page.locator("canvas.surface").press("ArrowLeft");
 
   // Include both sides of the short-screen, landscape and sidebar breakpoints.

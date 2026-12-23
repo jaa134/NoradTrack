@@ -10,8 +10,6 @@ import { createOrbitTrail } from "../../app/rendering/orbitTrail";
 import { moonAt } from "../../app/lib/sky";
 import { useSpaceCamera } from "../../app/composables/useSpaceCamera";
 import { globePose } from "../../app/rendering/camera";
-import { createChaseModel } from "../../app/rendering/chase";
-import { disposeScene } from "../../app/rendering/sceneLifecycle";
 import { createViewpoint } from "../../app/rendering/viewpoint";
 import { mapMarkers } from "../../app/rendering/mapMarkers";
 import { skyBackdrop } from "../../app/rendering/skyBackdrop";
@@ -115,64 +113,6 @@ describe("selected orbit", () => {
   });
 });
 
-describe("Chase lighting and model lifecycle", () => {
-  function setupChase() {
-    const scene = new T.Scene();
-    const keyLight = new T.DirectionalLight();
-    const chase = createChaseModel(scene, keyLight);
-    const pose = { position: new T.Vector3(-2, 1, 0), orientation: new T.Quaternion() };
-    return { scene, keyLight, chase, pose };
-  }
-
-  it("builds a model on demand, reuses it and releases it on replacement", () => {
-    const { scene, chase, pose } = setupChase();
-    chase.update(undefined, "ISS", 1);
-    expect(scene.children).toHaveLength(0);
-
-    chase.update(pose, "ISS", 1);
-    const ship = scene.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
-    const disposeGeometry = vi.spyOn(ship.geometry, "dispose");
-    const disposeMaterial = vi.spyOn(ship.material, "dispose");
-    const orientation = ship.quaternion.clone();
-    expect(ship.position.equals(pose.position)).toBe(true);
-
-    chase.update(undefined, "ISS", 1);
-    expect(ship.visible).toBe(false);
-    chase.update(pose, "ISS", 0.5);
-    expect(scene.children[0]).toBe(ship);
-    expect(ship.visible).toBe(true);
-    expect(ship.quaternion.equals(orientation)).toBe(true);
-
-    chase.update(pose, "Hubble", 1);
-    expect(scene.children).toHaveLength(1);
-    expect(scene.children[0]).not.toBe(ship);
-    expect(disposeGeometry).toHaveBeenCalledOnce();
-    expect(disposeMaterial).toHaveBeenCalledOnce();
-    disposeScene(scene, null);
-  });
-
-  it("dims through the penumbra and restores the same light on rewind", () => {
-    const { scene, keyLight, chase, pose } = setupChase();
-    keyLight.position.set(1, 0, 0);
-
-    // At y = 1 the line to the Sun grazes Earth, exposing half the disc.
-    function brightness(y: number) {
-      pose.position.y = y;
-      chase.update(pose, "ISS", 1);
-      return keyLight.intensity;
-    }
-
-    const levels = [1.02, 1.004, 1, 0.996, 0.98].map(brightness);
-    expect(levels[0]).toBeCloseTo(3.4);
-    expect(levels[2]).toBeCloseTo(1.86, 2);
-    expect(levels[4]).toBeCloseTo(0.32);
-    for (let i = 1; i < levels.length; i++) expect(levels[i]).toBeLessThan(levels[i - 1]!);
-
-    expect(brightness(1.004)).toBe(levels[1]);
-    disposeScene(scene, null);
-  });
-});
-
 describe("camera handoff", () => {
   it("frames the first fix with the entire Earth visible and leaves subsequent camera input alone", () => {
     const { s, navigation, geoPosition } = setupScene();
@@ -199,7 +139,7 @@ describe("camera handoff", () => {
     navigation.apply(pose, performance.now() + 2000, true, false);
     expect(navigation.transitioning).toBe(false);
     expect(controls.enabled).toBe(false);
-    expect(camera.near).toBeCloseTo(0.00001, 6);
+    expect(camera.near).toBeLessThan(camera.position.length() - 1.00235);
     expect(camera.position.distanceTo(pose.eye)).toBeLessThan(1e-6);
     navigation.apply(globePose(geoPosition), performance.now(), false, false);
     navigation.apply(globePose(geoPosition), performance.now() + 2000, false, false);
@@ -209,6 +149,31 @@ describe("camera handoff", () => {
     expect(controls.removeEventListener).toHaveBeenCalledWith("change", controls.addEventListener.mock.calls[0]![1]);
     expect(s.globeEye).toEqual(geoPosition.toArray());
   });
+
+  it.each([1.03, 1.07, 2, 4.17, 6.61, 10, 20])(
+    "resolves cloud tops above high terrain from %s Earth radii in Chase",
+    (radius) => {
+      const { viewpoint, navigation, camera } = setupScene();
+      const pose = viewpoint.flightPose("Chase")!;
+      pose.eye.setLength(radius);
+      navigation.apply(pose, performance.now(), true, false);
+      navigation.apply(pose, performance.now() + 2000, true, false);
+
+      // Compare projected depths at the point directly below the camera.
+      // Leave several 24-bit depth steps between the two meshes for rounding.
+      function depth(surfaceRadius: number) {
+        const point = new T.Vector3(0, 0, surfaceRadius - radius);
+        return (point.applyMatrix4(camera.projectionMatrix).z + 1) / 2;
+      }
+
+      const clouds = depth(1.00235);
+      const terrain = depth(1.00139);
+      expect(clouds).toBeGreaterThan(0);
+      expect(terrain).toBeLessThan(1);
+      expect((terrain - clouds) * (2 ** 24 - 1)).toBeGreaterThan(4);
+      navigation.dispose();
+    },
+  );
 
   it("keeps the camera and map aligned while zooming, focusing and returning home", async () => {
     const { s, navigation, controls, camera, geoPosition, interact } = setupScene();

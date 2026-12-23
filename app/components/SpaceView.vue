@@ -16,11 +16,11 @@
   import type { createRideLabels } from "../rendering/rideLabels";
   import { bindSceneInput } from "../rendering/sceneInput";
   import { makeLayers } from "../rendering/orbitLayers";
-  import { modelFor } from "../rendering/spacecraft";
-  import { createChaseModel } from "../rendering/chase";
+  import { modelFor, modelQuality } from "../rendering/chase/catalog";
+  import { createChaseRenderer } from "../rendering/chase/renderer";
   import { makeSpace } from "../rendering/space";
   import { moonAt } from "../lib/sky";
-  import { globePose, type Lens } from "../rendering/camera";
+  import { globePose, type Lens, type SpacecraftPose } from "../rendering/camera";
   import {
     PhArrowCounterClockwise,
     PhNavigationArrow,
@@ -52,22 +52,34 @@
     observer = ref<HTMLElement>();
 
   const lenses = [
+    ["Chase", PhRocketLaunch],
     ["Ahead", PhNavigationArrow],
     ["Down", PhGlobeHemisphereWest],
-    ["Chase", PhRocketLaunch],
   ] as const;
 
   const supported = ref(true);
   const lunar = computed(() => moonAt(s.time));
-  const model = computed(() => modelFor(s.selected, s.selectedInfo?.name || ""));
+  const spacecraftModel = computed(() => modelFor(s.selected, s.selectedInfo?.name || ""));
 
   const nodeTag = ref<HTMLElement>();
   const moonTag = ref<HTMLElement>();
   const aim = ref({ yaw: 0, pitch: 0 });
+  const chaseZoom = ref(1);
 
-  function setLens(value: Lens) {
-    s.lens = value;
+  const cameraHint = computed(() => {
+    if (s.lens !== "Chase") return aim.value.pitch || aim.value.yaw ? "Free look" : "Drag to look around";
+    const scale = chaseZoom.value === 1 ? "Pinch or scroll" : chaseZoom.value.toFixed(1) + "×";
+    return spacecraftModel.value + " · " + scale;
+  });
+
+  function recenter() {
+    chaseZoom.value = 1;
     aim.value = { yaw: 0, pitch: 0 };
+  }
+
+  function setLens(lens: Lens) {
+    s.lens = lens;
+    recenter();
   }
 
   function coordinate(deg: number, axis: string) {
@@ -127,12 +139,9 @@
     const { uniforms } = earth;
     scene.add(earth.globe);
 
-    const keyLight = new T.DirectionalLight(0xfff5e2, 3.3);
-    const fillLight = new T.AmbientLight(0xe3efff, 1.2);
-
-    const chase = createChaseModel(scene, keyLight);
+    const sunlight = uniforms.sunDirection.value;
+    let chase: ReturnType<typeof createChaseRenderer> | undefined;
     const spaceScene = renderer ? makeSpace(scene, moonMap, s) : null;
-    scene.add(keyLight, fillLight);
 
     const cloud = pointLayer(scene, s);
     const layers = makeLayers(scene, s);
@@ -300,7 +309,6 @@
       earth.haze.visible = planet && effects.atmosphere;
       earth.aurora.visible = planet && effects.aurora;
 
-      uniforms.sunDirection.value.copy(keyLight.position);
       uniforms.lighting.value = +s.showSun;
       uniforms.technical.value = +(s.style === "Atlas" && !!uniforms.atlas.value.image);
       uniforms.atmosphere.value = +effects.atmosphere;
@@ -324,8 +332,25 @@
     function cameraPose(showMoon: boolean, flight: boolean) {
       if (showMoon) return lunarPose();
       if (flight) return flightPose();
-      if (s.polarFocus) return polarPose(keyLight.position);
+      if (s.polarFocus) return polarPose(sunlight);
       return globePose(geoPosition);
+    }
+
+    function drawSpacecraft(renderer: T.WebGLRenderer, spacecraft: SpacecraftPose | undefined) {
+      // Globe sessions that never enter Chase need no second scene or shadow camera.
+      if (!spacecraft && !chase) return;
+      chase ??= createChaseRenderer(uniforms, request);
+
+      const level = light() ? "Light" : s.earthFX.quality;
+      const quality = modelQuality(level, compact.matches, renderer.capabilities.maxTextureSize);
+
+      chase.render(renderer, camera, navigation.transitioning ? undefined : spacecraft, {
+        kind: spacecraftModel.value,
+        quality,
+        zoom: s.cinematic ? 1 : chaseZoom.value,
+        entering: navigation.transitioning && !!spacecraft,
+        reduced: reduced.matches,
+      });
     }
 
     function render() {
@@ -344,14 +369,11 @@
 
       const flight = s.mode === "Ride";
       const showMoon = !!renderer && s.moonFocus && !flight;
-      keyLight.position.fromArray(sunAt(s.time));
+      sunlight.fromArray(sunAt(s.time));
 
       const touring = s.cinematic;
       const pose = touring ? tour(now, navigation.tourStart) : cameraPose(showMoon, flight);
       navigation.apply(pose, now, flight, showMoon);
-
-      const spacecraft = navigation.transitioning ? undefined : pose?.spacecraft;
-      chase.update(spacecraft, model.value, camera.aspect);
 
       const flying = flight && !!s.rate && !s.power && !!s.detail && !!renderer;
       if ((touring || flying) && !reduced.matches && !document.hidden) request();
@@ -366,7 +388,7 @@
 
       updateTerrain(now, planet, navigating);
       updateEarthEffects(planet, simplify);
-      if (spaceScene?.update(camera, keyLight.position, now, reduced.matches)) request();
+      if (spaceScene?.update(camera, sunlight, now, reduced.matches)) request();
 
       if (moonTag.value) {
         const moon = spaceScene && s.showMoonOrbit && !showMoon && !touring ? spaceScene.moon.position : null;
@@ -374,15 +396,21 @@
       }
 
       const showOrbits = !flight && !touring && !showMoon && !s.polarFocus;
-      layers.update(showOrbits, keyLight.position);
+      layers.update(showOrbits, sunlight);
       cloud.render(width, renderer?.getPixelRatio() ?? 1, showOrbits);
 
-      if (renderer) renderer.render(scene, camera);
-      else software!.render(camera, maps);
+      if (renderer) {
+        renderer.render(scene, camera);
+        drawSpacecraft(renderer, pose?.spacecraft);
+      } else software!.render(camera, maps);
 
       if (labelHost.value && rideLabels) {
         if (labelHost.value.hidden !== navigation.transitioning) labelHost.value.hidden = navigation.transitioning;
-        if (!navigation.transitioning) rideLabels.draw(camera, width, height, s.lens === "Chase");
+
+        if (!navigation.transitioning) {
+          const zoom = s.lens === "Chase" ? chaseZoom.value : 0;
+          rideLabels.draw(camera, width, height, zoom);
+        }
       }
 
       label(nodeTag.value!, renderer ? layers.node() : null);
@@ -467,21 +495,18 @@
           () => s.shells,
           () => s.lens,
           aim,
+          chaseZoom,
         ],
         request,
       ),
 
-      watch(
-        () => s.selected,
-        () => {
-          aim.value = { yaw: 0, pitch: 0 };
-        },
-      ),
+      watch(() => s.selected, recenter),
     ];
 
     const detachInput = bindSceneInput(canvas, s, {
       aim,
-      setLens,
+      zoom: chaseZoom,
+      recenter,
       ride: () => navigation.isRide,
       project: (point) => (project(point) ? tmp : null),
       canPick: () => !props.clean && !navigation.transitioning,
@@ -502,6 +527,7 @@
       navigation.dispose();
       clearTimeout(effectTimer);
       clearTimeout(detailTimer);
+      chase?.dispose();
       assets.dispose();
       disposeScene(scene, renderer);
     };
@@ -517,7 +543,7 @@
     :tabindex="s.mode === 'Ride' ? 0 : undefined"
     :aria-label="
       s.mode === 'Ride'
-        ? 'Simulated satellite view. Drag or use arrows to look around. Press Home to recenter.'
+        ? 'Simulated satellite view. Drag or use arrows to look around. In Chase, pinch, scroll or use plus and minus to zoom. Press Home to recenter.'
         : 'Earth and satellites. Drag to rotate, pinch to zoom or use search to select an object.'
     "
   />
@@ -611,17 +637,13 @@
       class="ride-meta glass"
     >
       <span>{{ coordinate(s.detail.lat, "NS") }} &nbsp; {{ coordinate(s.detail.lon, "EW") }}</span>
-      <small>
-        {{
-          s.lens === "Chase" ? model + " · illustrative" : aim.pitch || aim.yaw ? "Free look" : "Drag to look around"
-        }}
-      </small>
+      <small>{{ cameraHint }}</small>
 
       <button
-        v-if="aim.pitch || aim.yaw"
+        v-if="aim.pitch || aim.yaw || chaseZoom !== 1"
         class="icon"
         aria-label="Recenter camera"
-        @click="setLens(s.lens)"
+        @click="recenter"
       >
         <PhArrowCounterClockwise />
       </button>

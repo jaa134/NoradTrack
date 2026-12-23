@@ -29,17 +29,20 @@ function setup() {
   s.catalogue = objects.slice(0, 2);
   s.data = { id: 0, points: new Float32Array([0.12, 0, 1.1, 0, 0, 1.1]), count: 2, time: s.time, detail: null };
   const aim = ref({ yaw: 0, pitch: 0 });
+  const zoom = ref(1);
   const recenter = vi.fn();
   const pickSurface = vi.fn();
-  const canvas = {
+  const canvas = Object.assign(new EventTarget(), {
     clientWidth: 400,
     clientHeight: 200,
     setPointerCapture: vi.fn(),
     getBoundingClientRect: () => ({ width: 400, height: 200, left: 10, top: 20 }),
-  } as unknown as HTMLCanvasElement;
+  }) as unknown as HTMLCanvasElement;
+
   const unbind = bindSceneInput(canvas, s, {
     aim,
-    setLens: recenter,
+    zoom,
+    recenter,
     ride: () => s.mode === "Ride",
     project: (p) => p,
     pickSurface,
@@ -55,7 +58,7 @@ function setup() {
     canvas.onpointerup!(e);
   }
 
-  return { s, canvas, aim, recenter, pickSurface, pointer, click, unbind };
+  return { s, canvas, aim, zoom, recenter, pickSurface, pointer, click, unbind };
 }
 
 describe("scene input", () => {
@@ -151,9 +154,101 @@ describe("scene input", () => {
     expect(t.pickSurface).not.toHaveBeenCalled();
   });
 
-  it("orbits the craft in Chase with drags and arrow keys and recenters with Home", () => {
+  it("handles wheel zoom only in Chase and leaves browser shortcuts available", () => {
+    const { s, canvas, zoom, unbind } = t;
+
+    function scrollUp() {
+      const event = Object.assign(new Event("wheel", { cancelable: true }), { deltaMode: 1, deltaY: -5 });
+      canvas.dispatchEvent(event);
+      return event.defaultPrevented;
+    }
+
+    expect(scrollUp()).toBe(false);
+    s.changeMode("Ride");
+    s.lens = "Ahead";
+    expect(scrollUp()).toBe(false);
+    s.lens = "Chase";
+
+    const preventDefault = vi.fn();
+
+    for (const modifier of ["metaKey", "ctrlKey"]) {
+      canvas.onkeydown!({ key: "+", [modifier]: true, preventDefault } as unknown as KeyboardEvent);
+    }
+
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(zoom.value).toBe(1);
+    expect(scrollUp()).toBe(true);
+    expect(zoom.value).toBeGreaterThan(1);
+
+    unbind();
+    expect(scrollUp()).toBe(false);
+  });
+
+  it("limits pinch zoom to Chase and ignores the remaining finger after a pinch", () => {
+    const { s, canvas, pointer, pickSurface, aim, zoom } = t;
+    s.changeMode("Ride");
+
+    const first = pointer(100, 120, "touch");
+    const second = { ...pointer(200, 120, "touch"), pointerId: 2, isPrimary: false };
+
+    const stretch = () => {
+      canvas.onpointerdown!(first);
+      canvas.onpointerdown!(second);
+      canvas.onpointermove!({ ...second, clientX: 580 });
+      canvas.onpointerup!(second);
+      canvas.onpointermove!({ ...first, clientX: 130 });
+      canvas.onpointerup!(first);
+    };
+
+    for (const lens of ["Ahead", "Down"] as const) {
+      s.lens = lens;
+      stretch();
+      expect(zoom.value).toBe(1);
+    }
+
+    s.lens = "Chase";
+    stretch();
+    expect(zoom.value).toBe(3.5);
+    expect(aim.value).toEqual({ pitch: 0, yaw: 0 });
+    expect(pickSurface).not.toHaveBeenCalled();
+
+    const key = { key: "-", preventDefault: vi.fn() } as unknown as KeyboardEvent;
+    for (let i = 0; i < 20; i++) canvas.onkeydown!(key);
+    expect(zoom.value).toBe(0.65);
+  });
+
+  it.each(["cancel", "lens change"] as const)("starts a fresh pinch after a %s", (interruption) => {
+    const { s, canvas, pointer, zoom, pickSurface } = t;
+    s.changeMode("Ride");
+    const first = pointer(100, 120, "touch");
+    const second = { ...pointer(200, 120, "touch"), pointerId: 2, isPrimary: false };
+
+    canvas.onpointerdown!(first);
+    canvas.onpointerdown!(second);
+
+    if (interruption === "cancel") {
+      canvas.onpointercancel!(second);
+    } else {
+      s.lens = "Ahead";
+      canvas.onpointermove!(second);
+      s.lens = "Chase";
+    }
+
+    canvas.onpointermove!({ ...first, clientX: 140 });
+    canvas.onpointerup!(first);
+    expect(zoom.value).toBe(1);
+    expect(pickSurface).not.toHaveBeenCalled();
+
+    canvas.onpointerdown!(first);
+    canvas.onpointerdown!(second);
+    canvas.onpointermove!({ ...second, clientX: 250 });
+    expect(zoom.value).toBe(1.5);
+  });
+
+  it("opens Ride in Chase, orbits the craft with drags and arrow keys and recenters with Home", () => {
     t.s.changeMode("Ride");
-    t.s.lens = "Chase";
+    expect(t.s.lens).toBe("Chase");
+
     const { canvas, pointer } = t;
     canvas.onpointerdown!(pointer(210));
     canvas.onpointermove!(pointer(310, 420));
@@ -170,7 +265,7 @@ describe("scene input", () => {
     expect(preventDefault).toHaveBeenCalledOnce();
     canvas.onkeydown!({ key: "Home", preventDefault } as unknown as KeyboardEvent);
     expect(preventDefault).toHaveBeenCalledTimes(2);
-    expect(t.recenter).toHaveBeenCalledWith("Chase");
+    expect(t.recenter).toHaveBeenCalledOnce();
     t.unbind();
     expect(canvas.onkeydown).toBeNull();
     expect(canvas.onpointerdown).toBeNull();

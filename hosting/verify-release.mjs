@@ -24,6 +24,13 @@ const branding = [
 ];
 
 const allowed = new Set([...pages, ...branding, "release.json", ".htaccess", "data/active.csv"]);
+
+const assetPatterns = [
+  /^_nuxt\/[\w/-]+[\w.-]*\.(?:js|css|json|woff2)$/,
+  /^textures\/[\w/-]+\.webp$/,
+  /^models\/[\w-]+-(?:compact|standard|high)\.glb$/,
+];
+
 const files = new Set();
 
 for (const entry of readdirSync(release, { recursive: true, withFileTypes: true })) {
@@ -37,8 +44,8 @@ for (const entry of readdirSync(release, { recursive: true, withFileTypes: true 
   if (entry.isDirectory()) continue;
 
   // The archive includes hidden files for .htaccess. Only ship the static site.
-  const asset = /^(?:_nuxt\/[\w/-]+[\w.-]*\.(?:js|css|json|woff2)|textures\/[\w/-]+\.webp)$/;
-  assert(entry.isFile() && (asset.test(path) || allowed.has(path)), `Unexpected release file ${path}`);
+  const approved = allowed.has(path) || assetPatterns.some((pattern) => pattern.test(path));
+  assert(entry.isFile() && approved, `Unexpected release file ${path}`);
   assert(statSync(join(release, path)).size, `Empty release file ${path}`);
   files.add(path);
 }

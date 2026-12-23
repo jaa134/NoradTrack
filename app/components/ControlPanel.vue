@@ -21,6 +21,24 @@
     ["none", "Surface only"],
   ];
 
+  const sources = [
+    { label: "CelesTrak", url: "https://celestrak.org/NORAD/documentation/gp-data-formats.php" },
+    {
+      label: "NASA · ISS model",
+      url: "https://science.nasa.gov/3d-resources/international-space-station-iss-d-igoal/",
+    },
+    { label: "NASA · Hubble model", url: "https://science.nasa.gov/resource/hubble-space-telescope-3d-model/" },
+    {
+      label: "NASA Blue Marble",
+      url: "https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/",
+    },
+    {
+      label: "NASA Worldview · Cloud cover",
+      url: "https://worldview.earthdata.nasa.gov/?l=Coastlines_15m%2CMODIS_Aqua_Cloud_Fraction_Day",
+    },
+    { label: "NASA Black Marble", url: "https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/" },
+  ];
+
   const titles = {
     Explore: "Explore",
     Search: "Find a satellite",
@@ -236,9 +254,15 @@
         {{ timestamp(s.epoch) }}
       </p>
       <p>
-        Ride uses illustrative spacecraft models. Sky uses calculated bearings, elevations and catalog stars. The sky
-        backdrop, auroras and lightning are illustrative. NASA daily clouds use a dated Aqua MODIS composite with
-        simulated depth and detail. The center of Chart is directly overhead.
+        Sky uses calculated bearings, elevations and catalog stars. The sky backdrop, auroras and lightning are
+        illustrative. NASA daily clouds use a dated Aqua MODIS composite with simulated depth and detail. The center of
+        Chart is directly overhead.
+      </p>
+      <p>
+        Chase adapts the ISS model from NASA Johnson Space Center’s Integrated Graphics, Operations, and Analysis
+        Laboratory and Hubble from NASA Visualization Technology Applications and Development. Other models represent a
+        mission or spacecraft family. Generic appears when we don’t have a matching design. Spacecraft size and
+        orientation are simulated.
       </p>
       <p>
         Moon imagery by NASA’s Scientific Visualization Studio, Ernie Wright, LRO / LROC. Lunar position and phase by
@@ -255,42 +279,14 @@
       </p>
 
       <a
+        v-for="source in sources"
+        :key="source.url"
         class="row"
-        href="https://celestrak.org/NORAD/documentation/gp-data-formats.php"
+        :href="source.url"
         target="_blank"
         rel="noopener"
       >
-        CelesTrak
-        <PhArrowRight />
-      </a>
-
-      <a
-        class="row"
-        href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/"
-        target="_blank"
-        rel="noopener"
-      >
-        NASA Blue Marble
-        <PhArrowRight />
-      </a>
-
-      <a
-        class="row"
-        href="https://worldview.earthdata.nasa.gov/?l=Coastlines_15m%2CMODIS_Aqua_Cloud_Fraction_Day"
-        target="_blank"
-        rel="noopener"
-      >
-        NASA Worldview · Cloud cover
-        <PhArrowRight />
-      </a>
-
-      <a
-        class="row"
-        href="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/"
-        target="_blank"
-        rel="noopener"
-      >
-        NASA Black Marble
+        {{ source.label }}
         <PhArrowRight />
       </a>
     </template>

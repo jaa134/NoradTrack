@@ -9,7 +9,6 @@ import { deviceAxes, manualAxes, turnAxes, viewProjection } from "../../app/lib/
 import { Vector3 } from "three";
 import { horizonRadius } from "../../app/rendering/space";
 import { sunVisibility } from "../../app/rendering/solarDisc";
-import { makeSpacecraft, modelFor } from "../../app/rendering/spacecraft";
 import { findPasses, nextRise } from "../fixtures/passes";
 
 const place = { lat: 39.75, lon: -105 };
@@ -46,27 +45,6 @@ describe("Astronomical reference frame", () => {
   it("uses the tangent to the spherical Earth for coverage", () => {
     const radius = 1 + 420 / R;
     expect(Math.cos(horizonRadius(radius)) * radius).toBeCloseTo(1);
-  });
-
-  it("builds finite, distinct geometry for every model", () => {
-    const sizes = new Set();
-
-    for (const [id, name] of [
-      [25544, "ISS"],
-      [20580, "HST"],
-      [10, "STARLINK-15"],
-      [11, "GPS BIIR"],
-      [12, "Other"],
-    ] as const) {
-      const mesh = makeSpacecraft(modelFor(id, name));
-      const pos = mesh.geometry.getAttribute("position");
-      expect(pos.array.every(Number.isFinite)).toBe(true);
-      sizes.add(pos.count);
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-    }
-
-    expect(sizes.size).toBe(5);
   });
 });
 

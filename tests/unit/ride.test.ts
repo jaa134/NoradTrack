@@ -37,7 +37,7 @@ describe("Ride locations", () => {
     camera.updateMatrixWorld();
 
     const { layout } = rideLabelLayout();
-    const labels = layout(camera, 390, 844, false);
+    const labels = layout(camera, 390, 844);
     const london = labels.find((label) => label.anchor.name === "London")!;
     expect(london.x).toBeCloseTo(195, 0);
     expect(london.y).toBeCloseTo(422, 0);
@@ -45,7 +45,7 @@ describe("Ride locations", () => {
 
     camera.lookAt(camera.position.clone().multiplyScalar(2));
     camera.updateMatrixWorld();
-    expect(layout(camera, 390, 844, false)).toHaveLength(0);
+    expect(layout(camera, 390, 844)).toHaveLength(0);
   });
 
   it("keeps cities stable over a small move and clears space for the controls", () => {
@@ -55,7 +55,7 @@ describe("Ride locations", () => {
     camera.updateMatrixWorld();
 
     const { layout } = rideLabelLayout();
-    const names = () => layout(camera, 1200, 800, false).map((label) => label.anchor.name);
+    const names = () => layout(camera, 1200, 800).map((label) => label.anchor.name);
     const first = names();
     expect(first).toContain("London");
     camera.rotateY(0.001);
@@ -63,8 +63,26 @@ describe("Ride locations", () => {
     expect(names()).toEqual(first);
 
     const controls = [{ left: 500, right: 700, top: 300, bottom: 500 }];
-    const labels = layout(camera, 1200, 800, false, controls);
+    const labels = layout(camera, 1200, 800, controls);
     expect(labels.some((label) => label.anchor.name === "London")).toBe(false);
+  });
+
+  it("restores a hidden city label when the Chase model zooms out or leaves the frame", () => {
+    // Place Perth near the spacecraft's edge, away from competing city labels.
+    const camera = new PerspectiveCamera(64, 1.5, 0.001, 10);
+    camera.position.set(...normal({ lat: -31.95, lon: 115.86 })).multiplyScalar(1.066);
+    camera.lookAt(0, 0, 0);
+    camera.rotateY(0.36);
+    camera.updateMatrixWorld();
+
+    const { layout } = rideLabelLayout();
+    const showsPerth = (zoom: number) =>
+      layout(camera, 1200, 800, [], zoom).some((label) => label.anchor.name === "Perth");
+
+    expect(showsPerth(1)).toBe(false);
+    expect(showsPerth(0.65)).toBe(true);
+    expect(showsPerth(1)).toBe(false);
+    expect(showsPerth(0)).toBe(true);
   });
 
   it.each([
@@ -77,7 +95,7 @@ describe("Ride locations", () => {
     camera.updateMatrixWorld();
 
     const { layout, pick } = rideLabelLayout();
-    const draw = () => layout(camera, 400, 400, false, controls);
+    const draw = () => layout(camera, 400, 400, controls);
     expect(draw().some((label) => label.anchor.name === "London")).toBe(true);
 
     pick(camera, 0, 0, 400, 400);
@@ -101,7 +119,7 @@ describe("Ride locations", () => {
       camera.position.set(...normal({ lat, lon })).multiplyScalar(1.066);
       camera.lookAt(0, 0, 0);
       camera.updateMatrixWorld();
-      const labels = layout(camera, 1200, 800, false);
+      const labels = layout(camera, 1200, 800);
       expect(labels.some((label) => label.anchor.name === name)).toBe(true);
     }
   });
@@ -114,7 +132,7 @@ describe("Ride locations", () => {
       camera.position.set(...normal({ lat, lon })).multiplyScalar(1.066);
       camera.lookAt(0, 0, 0);
       camera.updateMatrixWorld();
-      return layout(camera, 1200, 800, false)
+      return layout(camera, 1200, 800)
         .filter((label) => label.kind === "region")
         .map((label) => label.anchor.name);
     }

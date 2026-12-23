@@ -13,7 +13,7 @@ export type Panel = "Explore" | "Passes" | "Layers" | "Location" | "Details" | "
 
 export const useTracker = defineStore("tracker", () => {
   const globeEye = shallowRef<[number, number, number] | null>(null);
-  const lens = ref<Lens>("Ahead");
+  const lens = ref<Lens>("Chase");
   const polarFocus = ref(false);
   const webgl = ref(true),
     renderVersion = ref(0);

@@ -46,19 +46,28 @@ for (const [label, width, height] of [
   });
 }
 
-async function inspectScene(page: Page, crop: Buffer, edgeThreshold = 50) {
+async function inspectScene(
+  page: Page,
+  crop: Buffer,
+  { edgeThreshold = 50, previous }: { edgeThreshold?: number; previous?: Buffer } = {},
+) {
   return page.evaluate(
-    async ({ png, edgeThreshold }) => {
-      const image = new Image();
-      image.src = "data:image/png;base64," + png;
-      await image.decode();
+    async ({ png, edgeThreshold, reference }) => {
+      async function decode(source: string) {
+        const image = new Image();
+        image.src = "data:image/png;base64," + source;
+        await image.decode();
 
-      const { width, height } = image;
-      const context = new OffscreenCanvas(width, height).getContext("2d")!;
-      context.drawImage(image, 0, 0);
+        const { width, height } = image;
+        const context = new OffscreenCanvas(width, height).getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, width, height);
+      }
 
-      const pixels = context.getImageData(0, 0, width, height).data;
+      const { width, height, data: pixels } = await decode(png);
+      const prior = reference ? (await decode(reference)).data : undefined;
       const green = (x: number, y: number) => pixels[4 * (y * width + x) + 1]!;
+      let changedPixels = 0;
       let auroraPixels = 0;
       let warmPixels = 0;
       let brightPixels = 0;
@@ -74,6 +83,7 @@ async function inspectScene(page: Page, crop: Buffer, edgeThreshold = 50) {
         for (let x = 3; x < width - 3; x++) {
           const offset = 4 * (y * width + x);
           const center = green(x, y);
+          if (prior && Math.abs(center - prior[offset + 1]!) > 32) changedPixels++;
 
           // Green must stand out against both blue ocean and warm city lights.
           const red = pixels[offset]!;
@@ -96,9 +106,18 @@ async function inspectScene(page: Page, crop: Buffer, edgeThreshold = 50) {
         if (forked) forkedRows++;
       }
 
-      return { auroraPixels, warmPixels, brightPixels, midtonePixels, darkSpikes, sharpEdges, forkedRows };
+      return {
+        changedPixels,
+        auroraPixels,
+        warmPixels,
+        brightPixels,
+        midtonePixels,
+        darkSpikes,
+        sharpEdges,
+        forkedRows,
+      };
     },
-    { png: crop.toString("base64"), edgeThreshold },
+    { png: crop.toString("base64"), edgeThreshold, reference: previous?.toString("base64") },
   );
 }
 
@@ -222,7 +241,7 @@ test("Chicago stays sharp during a zoom while the native tiles are pending", asy
     await tap("Hide controls");
 
     const crop = await page.screenshot({ clip: { x: 110, y: 90, width: 1120, height: 690 } });
-    expect((await inspectScene(page, crop, 12)).sharpEdges).toBeGreaterThan(2500);
+    expect((await inspectScene(page, crop, { edgeThreshold: 12 })).sharpEdges).toBeGreaterThan(2500);
   } finally {
     gate.resolve(undefined);
     await page.unrouteAll({ behavior: "wait" });
@@ -238,7 +257,7 @@ test("the Sun's reflection breaks into ripples over open water", async ({ page }
   await expect
     .poll(async () => {
       const crop = await page.screenshot({ clip: { x: 505, y: 410, width: 216, height: 216 } });
-      return (await inspectScene(page, crop, 4)).sharpEdges;
+      return (await inspectScene(page, crop, { edgeThreshold: 4 })).sharpEdges;
     })
     .toBeGreaterThan(800);
 });
@@ -300,6 +319,90 @@ test("The Arctic aurora stays visible away from its brighter midnight sector", a
   }).toPass({ timeout: 10_000 });
 });
 
+for (const fail of [false, true]) {
+  const scenario = fail ? "restores full color on failure" : "reveals the ISS with reduced motion";
+
+  test(`Chase shows a cool preview while paused and ${scenario}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await page.emulateMedia({ reducedMotion: fail ? "no-preference" : "reduce" });
+
+    await page.addInitScript(() => {
+      localStorage.setItem("noradtrack.preferences.v1", JSON.stringify({ rideLabels: false, clouds: false }));
+    });
+
+    const download = Promise.withResolvers<undefined>();
+
+    await page.route("**/models/*.glb", async (route) => {
+      await download.promise;
+      if (fail) await route.abort();
+      else await route.continue();
+    });
+
+    const { tap } = controls(page);
+    await openTracker(page, "?view=Ride&sat=25544&at=2026-12-20T05:58:40.000Z");
+    await tap("Hide controls");
+    await page.mouse.move(680, 430);
+    await page.mouse.down();
+    await page.mouse.move(585, 525, { steps: 6 });
+    await page.mouse.up();
+
+    const clip = { x: 438, y: 343, width: 134, height: 204 };
+    const panels = async () => inspectScene(page, await page.screenshot({ clip }));
+
+    // Sample the left solar array. The preview has bright, cool cells, the
+    // detailed array has dark cells, and the basic model has orange ones.
+    try {
+      await expect(async () => {
+        const { warmPixels, brightPixels, sharpEdges } = await panels();
+        expect(warmPixels).toBeLessThan(400);
+        expect(sharpEdges).toBeGreaterThan(550);
+        expect(brightPixels).toBeGreaterThan(9800);
+      }).toPass({ timeout: 15000 });
+    } finally {
+      download.resolve(undefined);
+    }
+
+    if (fail) {
+      await expect.poll(async () => (await panels()).warmPixels).toBeGreaterThan(8000);
+      return;
+    }
+
+    await expect(async () => {
+      const { warmPixels, brightPixels, sharpEdges } = await panels();
+      expect(warmPixels).toBeLessThan(400);
+      expect(sharpEdges).toBeGreaterThan(550);
+      expect(brightPixels).toBeLessThan(8000);
+    }).toPass({ timeout: 15000 });
+  });
+}
+
+test("GPS Chase keeps the cloud layer stable as the satellite moves", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+
+  await page.addInitScript(() => {
+    const earthFX = { quality: "High", volume: true, lightning: false };
+    localStorage.setItem("noradtrack.preferences.v1", JSON.stringify({ earthFX, rideLabels: false }));
+  });
+
+  // A sunlit cloud bank below the solar arrays moves less than a pixel in
+  // one second. Depth conflicts make hundreds of pixels blink on and off.
+  const clip = { x: 548, y: 502, width: 160, height: 98 };
+
+  async function cloudBank(at: string) {
+    await openTracker(page, `?view=Ride&sat=43873&at=${at}`);
+    await controls(page).tap("Hide controls");
+    await page.waitForLoadState("networkidle");
+    return page.screenshot({ clip });
+  }
+
+  const before = await cloudBank("2026-12-20T18:18:00.000Z");
+  const after = await cloudBank("2026-12-20T18:18:01.000Z");
+  const { brightPixels, changedPixels } = await inspectScene(page, after, { previous: before });
+
+  expect(brightPixels).toBeGreaterThan(300);
+  expect(changedPixels).toBeLessThan(50);
+});
+
 test("Ride Atlas resolves both sides of the English Channel without Earth tiles", async ({ page }) => {
   await page.setViewportSize({ width: 1420, height: 840 });
 
@@ -315,18 +418,21 @@ test("Ride Atlas resolves both sides of the English Channel without Earth tiles"
 
   await openTracker(page, "?view=Ride&sat=25544&at=2026-12-20T05:40:40.000Z");
   await controls(page).tap("Down");
+
+  // The world map can pass the edge check before the next frame starts
+  // requesting local tiles, even after the initial network activity stops.
+  await expect.poll(() => textures.some((url) => url.includes("/atlas/1/"))).toBe(true);
   await page.waitForLoadState("networkidle");
 
   // Both crops are clear of labels and controls. Count single-pixel changes
   // in brightness so enlarging the global texture cannot pass this check.
   async function edges(x: number) {
     const image = await page.screenshot({ clip: { x, y: 225, width: 255, height: 375 } });
-    return (await inspectScene(page, image, 17)).sharpEdges;
+    return (await inspectScene(page, image, { edgeThreshold: 17 })).sharpEdges;
   }
 
   await expect.poll(() => edges(442)).toBeGreaterThan(450);
   await expect.poll(() => edges(721)).toBeGreaterThan(280);
-  expect(textures.some((url) => url.includes("/atlas/1/"))).toBe(true);
   expect(textures.some((url) => url.includes("/surface/"))).toBe(false);
 });
 
@@ -368,11 +474,12 @@ test("Ride keeps distant city lights sharp without losing foreground detail", as
   // The ISS is crossing southern England. The bright coastline on the right
   // is far enough away for native tiles to fade out in the Ahead camera.
   await openTracker(page, "?view=Ride&sat=25544&at=2026-12-20T05:40:40.000Z");
+  await controls(page).tap("Ahead");
   await controls(page).tap("Hide controls");
 
   async function sharpEdges(x: number, y: number, width: number, height: number) {
     const crop = await page.screenshot({ clip: { x, y, width, height } });
-    return (await inspectScene(page, crop, 32)).sharpEdges;
+    return (await inspectScene(page, crop, { edgeThreshold: 32 })).sharpEdges;
   }
 
   // Check the thin strip just below the skyline separately. A sharp coast

@@ -16,6 +16,15 @@ type Options = {
   interact: () => void;
 };
 
+// Chase draws the spacecraft with a separate camera. The Earth camera needs
+// enough depth precision to keep clouds above the terrain, even at GPS altitude.
+// Use distance bands so a moving satellite rarely changes the projection.
+function earthNearPlane(radius: number) {
+  if (radius > 10) return 0.5;
+  if (radius > 2) return 0.05;
+  return 0.0009;
+}
+
 export function useSpaceCamera(
   s: ReturnType<typeof useTracker>,
   { camera, controls, geoPosition, reduced, request, upgrade, interact }: Options,
@@ -113,7 +122,7 @@ export function useSpaceCamera(
       camera.position.copy(current.eye);
       camera.quaternion.copy(current.rotation);
 
-      const near = pose.spacecraft ? 0.00001 : camera.position.length() > 100 ? 0.5 : 0.0009;
+      const near = earthNearPlane(camera.position.length());
 
       if (camera.fov !== current.fov || near !== camera.near) {
         camera.near = near;

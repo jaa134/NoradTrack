@@ -19,7 +19,7 @@ Search by name or NORAD ID (`25544` for the ISS). Switch views without losing yo
 | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Globe | [Follow the ISS](https://noradtrack.jacob-alspaw.com/?sat=25544&view=Globe) and drag the timeline to see where it crosses from day into night.             |
 | Map   | [Trace Tiangong’s ground track](https://noradtrack.jacob-alspaw.com/?sat=48274&view=Map) to see which countries it passes over.                            |
-| Ride  | [Ride along with Hubble](https://noradtrack.jacob-alspaw.com/?sat=20580&view=Ride). Switch from **Ahead** to **Down** for a simulated view of Earth below. |
+| Ride  | [Ride along with Hubble](https://noradtrack.jacob-alspaw.com/?sat=20580&view=Ride) in **Chase**. Drag to orbit the telescope or try **Ahead** or **Down**. |
 | Sky   | [Look for Tiangong](https://noradtrack.jacob-alspaw.com/?sat=48274&view=Sky) against the constellations or check for its next visible pass.                |
 | Radar | [See what’s overhead](https://noradtrack.jacob-alspaw.com/?sat=25544&view=Radar). The center is directly above you and the outer ring is the horizon.      |
 

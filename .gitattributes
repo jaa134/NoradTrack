@@ -1,5 +1,6 @@
 * text=auto eol=lf
 *.webp binary
+*.glb binary
 
 # Preserve the line endings in the CelesTrak download when checking out the snapshot.
 public/data/active.csv text eol=crlf
