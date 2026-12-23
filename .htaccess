@@ -8,12 +8,13 @@
   AddType text/csv .csv
   AddType application/manifest+json .webmanifest
   AddType image/x-icon .ico
+  AddType model/gltf-binary .glb
 </IfModule>
 <IfModule mod_headers.c>
   <FilesMatch "\.(html|csv|json|webmanifest|ico|png|jpg)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
-  <FilesMatch "\.(webp|svg)$">
+  <FilesMatch "\.(webp|svg|glb)$">
     Header set Cache-Control "public, max-age=86400"
   </FilesMatch>
   <FilesMatch "\.(js|css)$">
