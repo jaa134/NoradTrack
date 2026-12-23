@@ -1,5 +1,5 @@
 import { ImageLoader, type PerspectiveCamera } from "three";
-import { tileURL } from "../texturePaths";
+import { tileURL, type TileSource } from "../texturePaths";
 import { horizonSpan, isHorizonTile, keyOnGrid, tileAddress, tileGrid, type TileSpan } from "./grid";
 import { createTileLayers } from "./layers";
 import { createTileSelector, type TileView } from "./selection";
@@ -36,14 +36,15 @@ export function createTerrainCache(requestFrame: () => void) {
   const pending = new Set<string>();
   const failed = new Set<number>();
 
+  let source: TileSource = "Earth";
   let wanted: readonly number[] = [];
   let span: TileSpan = 1;
   let label = detailLabel(span);
   let settleTimer = 0;
   let disposed = false;
 
-  function currentKey(key: number, requestedSpan: TileSpan) {
-    if (disposed) return;
+  function currentKey(key: number, requestedSpan: TileSpan, requestedSource: TileSource) {
+    if (disposed || requestedSource !== source) return;
 
     const current = keyOnGrid(key, requestedSpan, span);
     return current !== undefined && wanted.includes(current) ? current : undefined;
@@ -51,18 +52,19 @@ export function createTerrainCache(requestFrame: () => void) {
 
   async function loadTile(key: number, url: string) {
     const requestedSpan = span;
+    const requestedSource = source;
     pending.add(url);
 
     try {
       const image = await loader.loadAsync(url);
-      const id = currentKey(key, requestedSpan);
+      const id = currentKey(key, requestedSpan, requestedSource);
       if (id === undefined) return;
 
       layers.upload(image, id, wanted);
       requestFrame();
     } catch {
       // Leave the global map visible and avoid retrying on every frame.
-      const id = currentKey(key, requestedSpan);
+      const id = currentKey(key, requestedSpan, requestedSource);
       if (id === undefined) return;
 
       failed.add(id);
@@ -81,7 +83,7 @@ export function createTerrainCache(requestFrame: () => void) {
       if (layers.isLoaded(id) || failed.has(id)) continue;
 
       const address = tileAddress(id, span);
-      const url = tileURL(address.id, address.span);
+      const url = tileURL(address.id, address.span, source);
       if (!pending.has(url)) void loadTile(id, url);
     }
   }
@@ -118,6 +120,16 @@ export function createTerrainCache(requestFrame: () => void) {
     }, settleMs);
   }
 
+  function setSource(next: TileSource) {
+    if (source === next) return;
+
+    // The same tile ID holds different data in each style. Drop both zoom
+    // levels before drawing, including during an animated camera move.
+    source = next;
+    failed.clear();
+    updateSelection([], 1, 0);
+  }
+
   function status() {
     if (!wanted.length) return "";
     if (wanted.some((id) => !isHorizonTile(id) && layers.isLoaded(id))) return label;
@@ -143,5 +155,5 @@ export function createTerrainCache(requestFrame: () => void) {
     layers.dispose();
   }
 
-  return { uniforms: layers.uniforms, update, dispose };
+  return { uniforms: layers.uniforms, setSource, update, dispose };
 }

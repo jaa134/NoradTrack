@@ -52,6 +52,27 @@ describe("Camera travel", () => {
     }
   });
 
+  it("orbits the spacecraft without rotating the body or rolling the camera upside down", () => {
+    const start = orbitPose(obs, "Chase");
+    const ship = start.spacecraft!;
+
+    for (const yaw of [0, 90, 180, 270, 360]) {
+      for (const pitch of [-180, 0, 45, 180]) {
+        const { eye, rotation, spacecraft } = orbitPose(obs, "Chase", yaw, pitch);
+        const forward = new Vector3(0, 0, -1).applyQuaternion(rotation);
+        const cameraUp = new Vector3(0, 1, 0).applyQuaternion(rotation);
+
+        expect(spacecraft).toEqual(ship);
+        expect(eye.distanceTo(ship.position)).toBeCloseTo(start.eye.distanceTo(ship.position), 10);
+        expect(forward.dot(ship.position.clone().sub(eye).normalize())).toBeCloseTo(1);
+        expect(cameraUp.dot(ship.position)).toBeGreaterThanOrEqual(-1e-10);
+      }
+    }
+
+    expect(orbitPose(obs, "Chase", 180).eye.distanceTo(start.eye)).toBeGreaterThan(0.0003);
+    expect(orbitPose(obs, "Chase", 360).eye.distanceTo(start.eye)).toBeCloseTo(0, 10);
+  });
+
   it("points down at Earth with the top of the frame aligned to the orbit", () => {
     const pose = orbitPose(obs, "Down");
     expect(new Vector3(0, 0, -1).applyQuaternion(pose.rotation).x).toBeCloseTo(-1);

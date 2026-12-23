@@ -30,22 +30,24 @@ function setup() {
   s.data = { id: 0, points: new Float32Array([0.12, 0, 1.1, 0, 0, 1.1]), count: 2, time: s.time, detail: null };
   const aim = ref({ yaw: 0, pitch: 0 });
   const recenter = vi.fn();
+  const pickSurface = vi.fn();
   const canvas = {
     clientWidth: 400,
     clientHeight: 200,
     setPointerCapture: vi.fn(),
     getBoundingClientRect: () => ({ width: 400, height: 200, left: 10, top: 20 }),
   } as unknown as HTMLCanvasElement;
-  const unbind = bindSceneInput(
-    canvas,
-    s,
+  const unbind = bindSceneInput(canvas, s, {
     aim,
-    recenter,
-    () => s.mode === "Ride",
-    (p) => p,
-  );
+    setLens: recenter,
+    ride: () => s.mode === "Ride",
+    project: (p) => p,
+    pickSurface,
+    canPick: () => true,
+  });
+
   const pointer = (x: number, y = 120, pointerType = "mouse") =>
-    ({ clientX: x, clientY: y, pointerType, isPrimary: true, pointerId: 1 }) as PointerEvent;
+    ({ button: 0, clientX: x, clientY: y, pointerType, isPrimary: true, pointerId: 1 }) as PointerEvent;
 
   function click(x: number, type?: string) {
     const e = pointer(x, 120, type);
@@ -53,7 +55,7 @@ function setup() {
     canvas.onpointerup!(e);
   }
 
-  return { s, canvas, aim, recenter, pointer, click, unbind };
+  return { s, canvas, aim, recenter, pickSurface, pointer, click, unbind };
 }
 
 describe("scene input", () => {
@@ -94,20 +96,81 @@ describe("scene input", () => {
     expect(t.s.panel).toBeNull();
   });
 
-  it("leaves Chase on drag, limits pitch and recenters with Home", () => {
+  it("picks the surface with the compact Ride catalog and ignores drags that return to the start", () => {
+    t.s.changeMode("Ride");
+    t.s.data!.slots = [0];
+    const { canvas, pointer, pickSurface } = t;
+    t.click(210, "touch");
+    expect(pickSurface).toHaveBeenCalledWith(0, 0);
+
+    canvas.onpointerdown!(pointer(210));
+    canvas.onpointermove!(pointer(270));
+    canvas.onpointerup!(pointer(210));
+    expect(pickSurface).toHaveBeenCalledOnce();
+  });
+
+  it("cancels Ride selection on a second finger, lost capture or a lens change", () => {
+    const { s, canvas, pointer, pickSurface } = t;
+    s.changeMode("Ride");
+    const first = pointer(210, 120, "touch");
+    const second = { ...first, pointerId: 2, isPrimary: false };
+
+    canvas.onpointerdown!(first);
+    canvas.onpointerdown!(second);
+    canvas.onpointermove!(pointer(350));
+    canvas.onpointerup!(first);
+    expect(t.aim.value.yaw).toBe(0);
+
+    canvas.onpointerdown!(first);
+    canvas.onlostpointercapture!(first);
+    canvas.onpointerup!(first);
+
+    canvas.onpointerdown!(first);
+    s.lens = "Down";
+    canvas.onpointerup!(first);
+    expect(pickSurface).not.toHaveBeenCalled();
+
+    canvas.onpointerdown!(first);
+    canvas.onpointerup!(second);
+    canvas.onpointerup!(first);
+    expect(pickSurface).toHaveBeenCalledOnce();
+  });
+
+  it("ignores secondary mouse buttons on both the globe and Ride", () => {
+    const { s, canvas, pointer } = t;
+    const secondary = { ...pointer(210), button: 2 };
+    canvas.onpointerdown!(secondary);
+    canvas.onpointerup!(secondary);
+    expect(s.panel).toBeNull();
+
+    s.changeMode("Ride");
+    canvas.onpointerdown!(secondary);
+    canvas.onpointermove!(pointer(280));
+    canvas.onpointerup!(secondary);
+    expect(t.aim.value.yaw).toBe(0);
+    expect(t.pickSurface).not.toHaveBeenCalled();
+  });
+
+  it("orbits the craft in Chase with drags and arrow keys and recenters with Home", () => {
     t.s.changeMode("Ride");
     t.s.lens = "Chase";
     const { canvas, pointer } = t;
     canvas.onpointerdown!(pointer(210));
     canvas.onpointermove!(pointer(310, 420));
-    expect(t.s.lens).toBe("Ahead");
-    expect(t.aim.value).toEqual({ yaw: -30, pitch: 85 });
+    expect(t.s.lens).toBe("Chase");
+    expect(t.aim.value.yaw).toBe(55);
+    const pitch = t.aim.value.pitch;
+    canvas.onpointermove!(pointer(310, 410));
+    expect(t.aim.value.pitch).toBeCloseTo(pitch + 7.5);
+    canvas.onpointerup!(pointer(310, 410));
     const preventDefault = vi.fn();
     canvas.onkeydown!({ key: "ArrowDown", preventDefault } as unknown as KeyboardEvent);
-    expect(t.aim.value.pitch).toBe(79);
+    expect(t.aim.value.pitch).toBeCloseTo(pitch + 1.5);
+    expect(t.s.lens).toBe("Chase");
     expect(preventDefault).toHaveBeenCalledOnce();
-    canvas.onkeydown!({ key: "Home" } as KeyboardEvent);
-    expect(t.recenter).toHaveBeenCalledWith("Ahead");
+    canvas.onkeydown!({ key: "Home", preventDefault } as unknown as KeyboardEvent);
+    expect(preventDefault).toHaveBeenCalledTimes(2);
+    expect(t.recenter).toHaveBeenCalledWith("Chase");
     t.unbind();
     expect(canvas.onkeydown).toBeNull();
     expect(canvas.onpointerdown).toBeNull();

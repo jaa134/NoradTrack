@@ -123,25 +123,37 @@ TileSample sampleGrid(vec2 uv, mat2 gradients, TileGrid grid) {
     if (slot.x != id) continue;
 
     float opacity = slot.y * blend * edgeOpacity(tile, localUV, density, grid);
+
+    // Atlas includes both endpoints of each interval. Sample the shared
+    // edge at its texel center so adjacent tiles draw a continuous line.
+    if (technical > 0.5) localUV += (0.5 - localUV) / float(TILE_SIZE);
     vec4 detail = sampleTile(vec3(localUV, float(i)), dx, dy, footprint, horizon);
 
-    // The WebP mask uses 255 for darkness and 127 for full brightness.
-    detail.a = (1.0 - detail.a) * (255.0 / 128.0);
+    if (technical > 0.5) {
+      detail.rgb = atlasColor(detail.rgb, footprint, 0.60);
+    } else {
+      // The WebP mask uses 255 for darkness and 127 for full brightness.
+      detail.a = (1.0 - detail.a) * (255.0 / 128.0);
+    }
     return TileSample(detail, opacity);
   }
 
   return emptyTile;
 }
 
-// Both sources return daylight in RGB and night brightness in alpha.
 vec4 sampleSurface(vec2 uv) {
-  vec4 base = vec4(texture2D(day, uv, -0.35).rgb, texture2D(night, uv, -0.35).r);
-  if (!hasLocalTiles) return base;
-
-  // Compute derivatives before pixels take different paths. Opaque foreground
-  // pixels need no lookups in the coarser grids.
   vec2 coords = vec2(uv.x, 1.0 - uv.y);
   mat2 gradients = mat2(dFdx(coords), dFdy(coords));
+  vec4 base;
+
+  if (technical > 0.5) {
+    base = vec4(atlasOverview(uv), 1.0);
+  } else {
+    base = vec4(texture2D(day, uv, -0.35).rgb, texture2D(night, uv, -0.35).r);
+  }
+
+  if (!hasLocalTiles) return base;
+
   TileSample detail = sampleGrid(coords, gradients, TileGrid(tileGridSize, 0.0, false));
   if (detail.opacity >= 1.0) return detail.color;
 

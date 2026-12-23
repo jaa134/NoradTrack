@@ -41,6 +41,17 @@
     </label>
 
     <label
+      v-else
+      class="row"
+    >
+      Geographic labels
+      <input
+        v-model="s.rideLabels"
+        type="checkbox"
+      />
+    </label>
+
+    <label
       v-if="space"
       class="row"
     >

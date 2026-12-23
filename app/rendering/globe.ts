@@ -4,6 +4,7 @@ import { makeAurora } from "./aurora";
 import { cloudNoise } from "./clouds";
 import { tileBudget, tileGrid } from "./terrain/grid";
 import type { TerrainCache } from "./terrain/cache";
+import atlasSampling from "./shaders/atlas.glsl?raw";
 import cityLights from "./shaders/cityLights.glsl?raw";
 import earthUniforms from "./shaders/earthUniforms.glsl?raw";
 import cloudFragment from "./shaders/clouds.frag.glsl?raw";
@@ -40,7 +41,7 @@ const surfaceDefines = {
 
 const sharedLighting = [earthUniforms, cityLights, cloudCoverage, cloudLight, lightning].join("\n");
 const volumeFragment = [sharedLighting, cloudFragment].join("\n");
-const surfaceFragment = [sharedLighting, surfaceSampling, ocean, globeFragment].join("\n");
+const surfaceFragment = [sharedLighting, atlasSampling, surfaceSampling, ocean, globeFragment].join("\n");
 
 export function makeGlobe(
   textures: Record<"earth" | "night" | "atlas" | "clouds" | "height", T.Texture>,
@@ -69,6 +70,7 @@ export function makeGlobe(
     cloudAmount: { value: 1 },
     drift: { value: 0 },
     stormTime: { value: 0 },
+    stormPixelWidth: { value: 0 },
     storms: { value: 0 },
     volume: { value: 1 },
   };

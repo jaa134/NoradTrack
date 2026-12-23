@@ -54,11 +54,13 @@ describe("Terrain grids", () => {
 
       for (let i = 0; i < count; i++) {
         expect(existsSync("public" + tileURL(i, span))).toBe(true);
+        expect(existsSync("public" + tileURL(i, span, "Atlas"))).toBe(true);
       }
     }
 
     for (const size of [1024, 2048, 4096]) {
       expect(existsSync("public" + textureURL("lights-" + size))).toBe(true);
+      expect(existsSync("public" + textureURL("atlas/world-" + size))).toBe(true);
     }
   });
 });
@@ -294,6 +296,35 @@ describe("Terrain cache", () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(redraw).toHaveBeenCalledOnce();
     expect(load).toHaveBeenCalledTimes(3);
+    expect(tiles.uniforms.tileSlots.value.every((entry) => entry.x === -1)).toBe(true);
+  });
+
+  it("discards old imagery and late downloads when Earth and Atlas use the same tile IDs", async () => {
+    const arrivals: Array<() => void> = [];
+    const load = vi
+      .spyOn(ImageLoader.prototype, "loadAsync")
+      .mockImplementation(() => new Promise((resolve) => arrivals.push(() => resolve({} as HTMLImageElement))));
+
+    tiles.update(camera, frame);
+    await vi.advanceTimersByTimeAsync(240);
+    arrivals[0]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(redraw).toHaveBeenCalledOnce();
+
+    tiles.setSource("Atlas");
+    expect(tiles.uniforms.hasLocalTiles.value).toBe(false);
+    tiles.update(camera, frame);
+    arrivals[1]!();
+    arrivals[2]!();
+    await vi.advanceTimersByTimeAsync(240);
+    expect(redraw).toHaveBeenCalledOnce();
+    expect(tiles.uniforms.tileSlots.value.every((entry) => entry.x === -1)).toBe(true);
+    expect(load.mock.calls[3]![0]).toMatch(/^\/textures\/atlas\/1\//);
+
+    arrivals[3]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(redraw).toHaveBeenCalledTimes(2);
+    tiles.setSource("Earth");
     expect(tiles.uniforms.tileSlots.value.every((entry) => entry.x === -1)).toBe(true);
   });
 

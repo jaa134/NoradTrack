@@ -1,10 +1,8 @@
 varying vec2 st;
 
-uniform sampler2D atlas;
 uniform sampler2D heightMap;
 uniform float relief;
 uniform float volume;
-uniform float technical;
 
 vec3 terrainNormal(vec3 normal) {
   if (relief == 0.0) return normal;
@@ -84,13 +82,13 @@ void main() {
   float sun = mix(0.7, dot(sunDirection, normal), lighting);
   float dayAmount = smoothstep(-0.13, 0.105, sun);
 
+  vec4 surface = sampleSurface(st);
   if (technical > 0.5) {
-    vec3 mapColor = texture2D(atlas, st).rgb * (0.62 + 0.42 * dayAmount);
+    vec3 mapColor = atlasGrid(st, surface.rgb) * (0.62 + 0.42 * dayAmount);
     gl_FragColor = vec4(mapColor + vec3(0.08, 0.37, 0.44) * pow(rim, 3.0), 1.0);
     return;
   }
 
-  vec4 surface = sampleSurface(st);
   vec3 lit = daylightColor(surface.rgb, normal, eye);
   vec3 dark = nightColor(surface.rgb, surface.a, dayAmount);
 

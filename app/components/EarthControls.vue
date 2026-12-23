@@ -171,7 +171,7 @@
           reduced
             ? "Reduced motion is on. Lightning is disabled."
             : s.earthFX.lightning
-              ? "Lightning pauses at faster speeds."
+              ? "Play at 1× or choose Go live to see flashes."
               : ""
         }}
       </small>

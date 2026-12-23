@@ -1,48 +1,121 @@
 import * as T from "three";
 import type { Ref } from "vue";
-import type { Lens } from "./camera";
+import type { Place } from "../lib/orbit";
+import { flightTilt, type Lens } from "./camera";
 import { drift } from "./orbitLayers";
 import type { useTracker } from "../stores/tracker";
+
+const picker = new T.Raycaster();
+const surface = new T.Sphere(new T.Vector3(), 1);
+const pointerPosition = new T.Vector2();
+const intersection = new T.Vector3();
+
+export function surfaceAt(camera: T.PerspectiveCamera, x: number, y: number): Place | null {
+  picker.setFromCamera(pointerPosition.set(x, y), camera);
+  const hit = picker.ray.intersectSphere(surface, intersection);
+  if (!hit) return null;
+
+  return {
+    lat: T.MathUtils.radToDeg(Math.asin(T.MathUtils.clamp(hit.y, -1, 1))),
+    lon: T.MathUtils.radToDeg(Math.atan2(-hit.z, hit.x)),
+  };
+}
+
+interface SceneControls {
+  aim: Ref<{ yaw: number; pitch: number }>;
+  setLens: (lens: Lens) => void;
+  ride: () => boolean;
+  project: (point: T.Vector3) => T.Vector3 | null;
+  pickSurface: (x: number, y: number) => void;
+  canPick: () => boolean;
+}
+
+interface Gesture {
+  id: number;
+  x: number;
+  y: number;
+  yaw: number;
+  pitch: number;
+  lens: Lens | null;
+  dragged: boolean;
+}
+
+const tapRadius = 5;
 
 export function bindSceneInput(
   canvas: HTMLCanvasElement,
   s: ReturnType<typeof useTracker>,
-  aim: Ref<{ yaw: number; pitch: number }>,
-  setLens: (l: Lens) => void,
-  ride: () => boolean,
-  project: (point: T.Vector3) => T.Vector3 | null,
+  { aim, setLens, ride, project, pickSurface, canPick }: SceneControls,
 ) {
-  let pointer: { x: number; y: number; yaw: number; pitch: number } | null = null;
-  let pressed: PointerEvent | undefined;
+  let gesture: Gesture | null = null;
+
+  function pointCamera(yaw: number, pitch: number) {
+    if (s.lens !== "Chase") {
+      aim.value = { yaw, pitch: T.MathUtils.clamp(pitch, -70, 85) };
+      return;
+    }
+
+    // Aim is relative to the default view. Stop at the two poles so reversing
+    // a drag responds immediately, even after circling the spacecraft.
+    const radius = s.detail ? Math.hypot(...s.detail.p) : 1;
+    const tilt = T.MathUtils.radToDeg(flightTilt(radius));
+
+    aim.value = {
+      yaw: T.MathUtils.euclideanModulo(yaw + 180, 360) - 180,
+      pitch: T.MathUtils.clamp(pitch, tilt - 90, tilt + 90),
+    };
+  }
 
   canvas.onpointerdown = (e) => {
-    pressed = e.isPrimary ? e : undefined;
-
-    if (ride() && e.isPrimary) {
-      canvas.setPointerCapture(e.pointerId);
-      pointer = { x: e.clientX, y: e.clientY, ...aim.value };
+    // A second finger turns a tap into a multi-touch gesture.
+    if (!e.isPrimary || e.button !== 0) {
+      gesture = null;
+      return;
     }
+
+    const lens = ride() ? s.lens : null;
+    if (lens) canvas.setPointerCapture(e.pointerId);
+
+    gesture = { id: e.pointerId, x: e.clientX, y: e.clientY, ...aim.value, lens, dragged: false };
   };
 
   canvas.onpointermove = (e) => {
-    if (!pointer || !e.isPrimary || !ride()) return;
-    if (s.lens === "Chase") s.lens = "Ahead";
+    if (!gesture || e.pointerId !== gesture.id) return;
 
-    aim.value = {
-      yaw: pointer.yaw - (120 * (e.clientX - pointer.x)) / canvas.clientWidth,
-      pitch: T.MathUtils.clamp(pointer.pitch + (85 * (e.clientY - pointer.y)) / canvas.clientHeight, -70, 85),
-    };
+    const dx = e.clientX - gesture.x;
+    const dy = e.clientY - gesture.y;
+    if (!gesture.dragged && Math.hypot(dx, dy) <= tapRadius) return;
+
+    gesture.dragged = true;
+    if (!ride() || gesture.lens !== s.lens) return;
+
+    const yaw = dx / canvas.clientWidth;
+    const pitch = dy / canvas.clientHeight;
+
+    if (s.lens === "Chase") {
+      pointCamera(gesture.yaw + 220 * yaw, gesture.pitch - 150 * pitch);
+      // Continue from the clamped angle so reversing at a pole is immediate.
+      gesture.x = e.clientX;
+      gesture.y = e.clientY;
+      gesture.yaw = aim.value.yaw;
+      gesture.pitch = aim.value.pitch;
+    } else {
+      pointCamera(gesture.yaw - 120 * yaw, gesture.pitch + 85 * pitch);
+    }
   };
 
-  canvas.onpointercancel = () => {
-    pointer = null;
-    pressed = undefined;
-  };
+  function cancelGesture(e: PointerEvent) {
+    if (gesture?.id === e.pointerId) gesture = null;
+  }
+
+  canvas.onpointercancel = cancelGesture;
+  canvas.onlostpointercapture = cancelGesture;
 
   canvas.onkeydown = (e) => {
     if (!ride()) return;
 
     if (e.key === "Home") {
+      e.preventDefault();
       setLens(s.lens);
       return;
     }
@@ -52,28 +125,39 @@ export function bindSceneInput(
 
     if (dx || dy) {
       e.preventDefault();
-      if (s.lens === "Chase") s.lens = "Ahead";
-      aim.value = { yaw: aim.value.yaw + dx * 8, pitch: T.MathUtils.clamp(aim.value.pitch + dy * 6, -70, 85) };
+      pointCamera(aim.value.yaw + dx * 8, aim.value.pitch + dy * 6);
     }
   };
 
   canvas.onpointerup = (e) => {
-    pointer = null;
+    if (!gesture || gesture.id !== e.pointerId) return;
+
+    const start = gesture;
+    gesture = null;
+
     if (
-      ride() ||
+      start.dragged ||
+      start.lens !== (ride() ? s.lens : null) ||
+      !canPick() ||
       s.moonFocus ||
       s.polarFocus ||
       s.cinematic ||
-      !pressed ||
-      Math.hypot(e.clientX - pressed.clientX, e.clientY - pressed.clientY) > 5 ||
-      !s.data ||
-      s.data.slots
+      Math.hypot(e.clientX - start.x, e.clientY - start.y) > tapRadius
     )
       return;
-    pressed = undefined;
+
     const box = canvas.getBoundingClientRect(),
       width = box.width,
       height = box.height;
+
+    if (ride()) {
+      pickSurface(((e.clientX - box.left) / width) * 2 - 1, 1 - ((e.clientY - box.top) / height) * 2);
+      return;
+    }
+
+    // Ride only propagates a subset of objects. Globe picking needs the full catalog.
+    if (!s.data || s.data.slots) return;
+
     const a = new T.Vector3(),
       v = new T.Vector3();
     const elapsed = drift(s);
@@ -119,6 +203,8 @@ export function bindSceneInput(
   };
 
   return () => {
-    canvas.onpointerdown = canvas.onpointermove = canvas.onpointercancel = canvas.onpointerup = canvas.onkeydown = null;
+    canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = null;
+    canvas.onpointercancel = canvas.onlostpointercapture = null;
+    canvas.onkeydown = null;
   };
 }

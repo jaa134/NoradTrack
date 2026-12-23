@@ -24,6 +24,7 @@ export const useTracker = defineStore("tracker", () => {
     haptics,
     earthFX,
     lightGraphics,
+    rideLabels,
     showStars,
     showLines,
     showSun,
@@ -308,6 +309,7 @@ export const useTracker = defineStore("tracker", () => {
     cinematic,
     moonFocus,
 
+    rideLabels,
     showStars,
     showLines,
     showMoonOrbit,

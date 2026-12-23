@@ -48,6 +48,7 @@ describe("device preferences", () => {
     s.observe({ lat: 39.75, lon: -105, elevation: 1609 });
     s.earthFX.quality = "High";
     s.earthFX.lightning = true;
+    s.rideLabels = false;
     s.haptics = true;
     s.toggleSaved(25544);
     await nextTick();
@@ -55,6 +56,7 @@ describe("device preferences", () => {
     copy.restore();
     expect(copy.saved.value).toEqual([25544]);
     expect(copy.earthFX.value).toMatchObject({ quality: "High", lightning: true });
+    expect(copy.rideLabels.value).toBe(false);
     expect(copy.haptics.value).toBe(true);
     expect(stored).not.toMatch(/39\.75|-105|1609|place|passes|observer/);
     s.$dispose();

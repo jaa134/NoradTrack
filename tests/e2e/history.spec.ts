@@ -97,6 +97,7 @@ test("timeline previews replace the current address and Go live removes the time
 
   await page.reload();
   await expect(button("Play")).toBeVisible();
+  await expect(page.locator(".timestamp").getByText("Paused")).toBeVisible();
   await tap("Go live");
   await expect(page).toHaveURL((url) => !url.searchParams.has("at"));
 
@@ -118,4 +119,18 @@ test("a missing satellite is corrected without adding history or losing the rest
   await expect(page.locator(".summary")).toContainText("NORAD 25544");
   await page.goBack();
   await expect(page).toHaveURL(previousUrl);
+});
+
+test.describe("narrow timeline", () => {
+  test.use({ viewport: { width: 320, height: 640 }, timezoneId: "Asia/Kathmandu" });
+
+  test("a long time zone stays clear of playback controls when paused", async ({ page }) => {
+    await openTracker(page, "?at=2026-12-20T05:40:40.000Z");
+    const clock = page.locator(".timestamp small");
+    await expect(clock.getByText("Paused")).toBeVisible();
+    await expect(clock).toContainText("Dec 20");
+    const bounds = (await clock.boundingBox())!;
+    const play = (await controls(page).button("Play").boundingBox())!;
+    expect(bounds.x + bounds.width).toBeLessThan(play.x);
+  });
 });

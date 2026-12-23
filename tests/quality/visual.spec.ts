@@ -62,10 +62,15 @@ async function inspectScene(page: Page, crop: Buffer, edgeThreshold = 50) {
       let auroraPixels = 0;
       let warmPixels = 0;
       let brightPixels = 0;
+      let midtonePixels = 0;
       let darkSpikes = 0;
       let sharpEdges = 0;
+      let forkedRows = 0;
 
       for (let y = 0; y < height; y++) {
+        let previousLit = -1;
+        let forked = false;
+
         for (let x = 3; x < width - 3; x++) {
           const offset = 4 * (y * width + x);
           const center = green(x, y);
@@ -75,13 +80,23 @@ async function inspectScene(page: Page, crop: Buffer, edgeThreshold = 50) {
           const blue = pixels[offset + 2]!;
           if (center - Math.max(red, blue) > 10) auroraPixels++;
           if (red > 130 && red > center + 40 && center > blue + 8) warmPixels++;
-          if (center > 100) brightPixels++;
+
+          // On a dark ocean, separate bright runs in one row distinguish
+          // a forked discharge from a single wide patch of light.
+          if (center > 100) {
+            brightPixels++;
+            if (previousLit >= 0 && x - previousLit > 6) forked = true;
+            previousLit = x;
+          } else if (center > 30) midtonePixels++;
+
           if (Math.abs(center - green(x + 1, y)) > edgeThreshold) sharpEdges++;
           if (Math.min(green(x - 3, y), green(x + 3, y)) - center > 60) darkSpikes++;
         }
+
+        if (forked) forkedRows++;
       }
 
-      return { auroraPixels, warmPixels, brightPixels, darkSpikes, sharpEdges };
+      return { auroraPixels, warmPixels, brightPixels, midtonePixels, darkSpikes, sharpEdges, forkedRows };
     },
     { png: crop.toString("base64"), edgeThreshold },
   );
@@ -285,6 +300,61 @@ test("The Arctic aurora stays visible away from its brighter midnight sector", a
   }).toPass({ timeout: 10_000 });
 });
 
+test("Ride Atlas resolves both sides of the English Channel without Earth tiles", async ({ page }) => {
+  await page.setViewportSize({ width: 1420, height: 840 });
+
+  await page.addInitScript(() => {
+    localStorage.setItem("noradtrack.preferences.v1", JSON.stringify({ style: "Atlas", rideLabels: false }));
+  });
+
+  const textures: string[] = [];
+
+  page.on("request", (request) => {
+    if (request.url().includes("/textures/")) textures.push(request.url());
+  });
+
+  await openTracker(page, "?view=Ride&sat=25544&at=2026-12-20T05:40:40.000Z");
+  await controls(page).tap("Down");
+  await page.waitForLoadState("networkidle");
+
+  // Both crops are clear of labels and controls. Count single-pixel changes
+  // in brightness so enlarging the global texture cannot pass this check.
+  async function edges(x: number) {
+    const image = await page.screenshot({ clip: { x, y: 225, width: 255, height: 375 } });
+    return (await inspectScene(page, image, 17)).sharpEdges;
+  }
+
+  await expect.poll(() => edges(442)).toBeGreaterThan(450);
+  await expect.poll(() => edges(721)).toBeGreaterThan(280);
+  expect(textures.some((url) => url.includes("/atlas/1/"))).toBe(true);
+  expect(textures.some((url) => url.includes("/surface/"))).toBe(false);
+});
+
+test("Atlas recovers a missing world map and upgrades a widened Ride view", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 540 });
+
+  await page.addInitScript(() => {
+    localStorage.setItem("noradtrack.preferences.v1", JSON.stringify({ style: "Atlas" }));
+  });
+
+  const loaded: string[] = [];
+
+  page.on("response", (response) => {
+    if (response.ok() && response.url().includes("/atlas/world-")) loaded.push(response.url().split("/").pop()!);
+  });
+
+  await page.route("**/atlas/world-1024.webp", (route) => route.abort());
+
+  await openTracker(page, "?view=Globe&sat=25544");
+  await expect.poll(() => loaded).toContain("world-2048.webp");
+  await controls(page).tap("Ride");
+  await expect(page.locator(".ride-meta")).toHaveCount(1);
+  expect(loaded).not.toContain("world-4096.webp");
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(() => loaded).toContain("world-4096.webp");
+});
+
 test("Ride keeps distant city lights sharp without losing foreground detail", async ({ page }) => {
   await page.setViewportSize({ width: 1450, height: 878 });
 
@@ -342,35 +412,74 @@ for (const volume of [true, false]) {
   });
 }
 
-test("Night lightning stays localized over the Pacific and respects reduced motion", async ({ page }) => {
+async function openLightningRide(page: Page, reducedMotion: "reduce" | "no-preference", at?: string) {
   await page.setViewportSize({ width: 864, height: 540 });
+  await page.emulateMedia({ reducedMotion });
 
   await page.addInitScript(() => {
-    localStorage.setItem("noradtrack.preferences.v1", JSON.stringify({ earthFX: { lightning: true } }));
+    // Adaptive resolution changes the number of bright pixels during live playback.
+    const earthFX = { lightning: true, quality: "High" };
+    localStorage.setItem("noradtrack.preferences.v1", JSON.stringify({ earthFX }));
   });
 
+  const ride = "?view=Ride&sat=25544";
+  await openTracker(page, at ? `${ride}&at=${at}` : ride);
+  const { tap } = controls(page);
+  await tap("Down");
+  await tap("Hide controls");
+  await page.waitForLoadState("networkidle");
+}
+
+test("Night lightning branches over the Pacific and respects reduced motion", async ({ page }) => {
   // The ISS is over dark ocean. Only the simulated flash lights this cloud bank.
-  async function openPacific(reducedMotion: "reduce" | "no-preference") {
-    await page.emulateMedia({ reducedMotion });
-    await openTracker(page, "?view=Ride&sat=25544&at=2026-12-19T10:46:39.431Z");
+  const at = "2026-12-19T10:46:39.431Z";
 
-    const { tap } = controls(page);
-    await tap("Down");
-    await tap("Hide controls");
-    await page.waitForLoadState("networkidle");
-  }
-
-  async function countLitPixels() {
+  async function inspectFlash() {
     const crop = await page.screenshot({ clip: { x: 360, y: 50, width: 320, height: 260 } });
-    const { brightPixels } = await inspectScene(page, crop);
-    return brightPixels;
+    return inspectScene(page, crop);
   }
 
-  // The camera can still be turning toward the paused flash after the images load.
-  await openPacific("no-preference");
-  await expect.poll(countLitPixels).toBeGreaterThan(300);
-  expect(await countLitPixels()).toBeLessThan(12_000);
+  await openLightningRide(page, "no-preference", at);
 
-  await openPacific("reduce");
-  expect(await countLitPixels()).toBe(0);
+  // Forks can appear before the camera settles. Check the glow and
+  // sharp branches together on the same frame of the paused strike.
+  await expect(async () => {
+    const flash = await inspectFlash();
+    expect(flash.forkedRows).toBeGreaterThan(8);
+    expect(flash.brightPixels).toBeGreaterThan(300);
+    expect(flash.sharpEdges).toBeGreaterThan(flash.brightPixels * 0.2);
+    expect(flash.midtonePixels, "The surrounding cloud should light up").toBeGreaterThan(flash.brightPixels * 3);
+  }).toPass({ timeout: 10_000 });
+
+  await openLightningRide(page, "reduce", at);
+  expect((await inspectFlash()).brightPixels).toBe(0);
+});
+
+test("Night lightning can pulse twice more before the cloud goes dark", async ({ page }) => {
+  // This North Atlantic strike has two return strokes. Sample the dark
+  // intervals too, so a single lingering flash cannot pass the test.
+  const start = Date.parse("2026-12-19T07:55:38.519Z");
+  await page.clock.setFixedTime(new Date(start));
+  await openLightningRide(page, "no-preference");
+
+  async function brightPixels() {
+    const crop = await page.screenshot({ clip: { x: 280, y: 70, width: 340, height: 190 } });
+    return (await inspectScene(page, crop)).brightPixels;
+  }
+
+  await expect.poll(brightPixels).toBeGreaterThan(200);
+
+  for (const [trough, peak] of [
+    [136, 204],
+    [326, 394],
+  ] as const) {
+    await page.clock.setFixedTime(new Date(start + trough));
+    await expect.poll(brightPixels).toBeLessThan(80);
+
+    await page.clock.setFixedTime(new Date(start + peak));
+    await expect.poll(brightPixels).toBeGreaterThan(100);
+  }
+
+  await page.clock.setFixedTime(new Date(start + 1000));
+  await expect.poll(brightPixels).toBeLessThan(10);
 });

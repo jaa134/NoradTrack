@@ -11,10 +11,15 @@ const layers = {
   night: { file: "lights", uniform: "night" },
   clouds: { file: "clouds", uniform: "weather" },
   height: { file: "height", uniform: "heightMap" },
-  atlas: { file: "atlas", uniform: "atlas" },
+  atlas: { file: "atlas/world", uniform: "atlas" },
 } as const;
 
 type Layer = keyof typeof layers;
+
+interface TextureOptions {
+  fallback?: string;
+  upgrade?: Layer;
+}
 
 const earthLayers = ["earth", "night", "clouds", "height"] as const;
 const atlasLayers = ["atlas"] as const;
@@ -34,6 +39,21 @@ export function earthTextures(
   let disposed = false;
   const loader = new T.ImageLoader();
 
+  const maps = {
+    earth: new T.Texture(),
+    night: new T.Texture(),
+    clouds: new T.Texture(),
+    atlas: new T.Texture(),
+    height: new T.Texture(),
+  };
+
+  const queued = new Set<Layer>();
+  const highResolution = new Map<Layer, T.Texture>();
+
+  const terrain = createTerrainCache(request);
+  const earth = makeGlobe(maps, terrain);
+  const { uniforms } = earth;
+
   // Give the catalog and UI priority, even on slow mobile connections. Limit the
   // concurrent image decodes and recover from temporary network interruptions.
   const queue: Array<() => Promise<void>> = [];
@@ -52,46 +72,43 @@ export function earthTextures(
     });
   }
 
-  function texture(path: string, ready?: (t: T.Texture) => void, t = new T.Texture()) {
-    t.wrapS = T.RepeatWrapping;
-    t.anisotropy = Math.min(4, renderer?.capabilities.getMaxAnisotropy() ?? 1);
+  function queueTexture(map: T.Texture, path: string, { fallback = path, upgrade }: TextureOptions = {}) {
+    map.wrapS = T.RepeatWrapping;
+    map.anisotropy = Math.min(4, renderer?.capabilities.getMaxAnisotropy() ?? 1);
+
+    // A resize or quality change can invalidate both waiting and in-flight upgrades.
+    const current = () => !disposed && (!upgrade || highResolution.get(upgrade) === map);
 
     queue.push(async () => {
-      for (let trial = 0; trial < 3 && !disposed; trial++) {
+      for (let trial = 0; trial < 3 && current(); trial++) {
+        const last = trial === 2;
+        let image: HTMLImageElement;
+
         try {
-          const image = await loader.loadAsync(textureURL(path));
-          if (disposed) return;
-          t.image = image;
-          t.needsUpdate = true;
-          ready?.(t);
-          request();
-          return;
+          image = await loader.loadAsync(textureURL(last ? fallback : path));
         } catch {
-          if (trial === 2) {
-            if (!disposed && !ready) s.notice = "A surface texture could not be loaded.";
+          if (!current()) return;
+
+          if (last) {
+            if (!upgrade) s.notice = "A surface texture could not be loaded.";
             return;
           }
 
           await new Promise((resolve) => setTimeout(resolve, 250 * (trial + 1)));
+          continue;
         }
+
+        if (!current()) return;
+        map.image = image;
+        map.needsUpdate = true;
+        if (upgrade) uniforms[layers[upgrade].uniform].value = map;
+        request();
+        return;
       }
     });
 
     pump();
-    return t;
   }
-
-  const maps = {
-    earth: new T.Texture(),
-    night: new T.Texture(),
-    clouds: new T.Texture(),
-    atlas: new T.Texture(),
-    height: new T.Texture(),
-  };
-
-  const queued = new Set<Layer>();
-  const highResolution = new Map<Layer, T.Texture>();
-  let qualityVersion = 0;
 
   function activeLayers() {
     return s.style === "Atlas" ? atlasLayers : earthLayers;
@@ -109,19 +126,22 @@ export function earthTextures(
       if (queued.has(layer) || !enabled(layer)) continue;
 
       queued.add(layer);
-      texture(mapPath(layer, scale), undefined, maps[layer]);
+
+      if (layer === "atlas" && renderer) {
+        // On the final attempt try another distance field. The software
+        // renderer's color map cannot be used by the Atlas shader.
+        const fallback = mapPath(layer, scale === 2048 ? 1024 : 2048);
+        queueTexture(maps[layer], mapPath(layer, scale), { fallback });
+      } else {
+        const path = layer === "atlas" ? `atlas-${scale}` : mapPath(layer, scale);
+        queueTexture(maps[layer], path);
+      }
     }
   }
 
   loadBase();
 
-  const terrain = createTerrainCache(request);
-  const earth = makeGlobe(maps, terrain);
-  const { uniforms } = earth;
-
   function resetTextures() {
-    qualityVersion++;
-
     for (const [layer, map] of highResolution) {
       map.dispose();
       uniforms[layers[layer].uniform].value = maps[layer];
@@ -136,22 +156,13 @@ export function earthTextures(
     const resolution = high() && renderer.capabilities.maxTextureSize >= 4096 ? 4096 : 2048;
     if (resolution <= scale) return;
 
-    const version = qualityVersion;
-
     for (const layer of activeLayers()) {
       if (highResolution.has(layer) || !enabled(layer)) continue;
+      if (maps[layer].width >= resolution) continue;
 
-      const map = texture(mapPath(layer, resolution), (loaded) => {
-        // A quality change can invalidate a download while it is in flight.
-        if (version !== qualityVersion) {
-          loaded.dispose();
-          return;
-        }
-
-        uniforms[layers[layer].uniform].value = loaded;
-      });
-
+      const map = new T.Texture();
       highResolution.set(layer, map);
+      queueTexture(map, mapPath(layer, resolution), { upgrade: layer });
     }
   }
 
@@ -197,7 +208,8 @@ export function earthTextures(
     }
   }
 
-  const moonMap = renderer ? texture("moon-1024") : new T.Texture();
+  const moonMap = new T.Texture();
+  if (renderer) queueTexture(moonMap, "moon-1024");
 
   function dispose() {
     disposed = true;

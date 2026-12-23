@@ -14,6 +14,11 @@ const axes = (eye: Vector3, aim: Vector3, up: Vector3) =>
 
 const small = new Vector3(1, 0, 0);
 
+// Aim just below the horizon at any orbital altitude.
+export function flightTilt(radius: number) {
+  return Math.min(Math.PI / 2, Math.acos(Math.min(1, 1 / radius)) + 0.135);
+}
+
 export function globePose(eye: Vector3): Pose {
   return { eye: eye.clone(), rotation: axes(eye, center, north), fov: 42 };
 }
@@ -48,17 +53,23 @@ export function orbitPose(pt: Sample, lens: Lens, yaw = 0, pitch = 0, elapsed = 
   const forward = v.addScaledVector(up, -v.dot(up)).normalize();
   const vehicle = axes(center, forward, up);
 
-  const tilt = Math.min(Math.PI / 2, Math.acos(Math.min(1, 1 / radius)) + 0.135);
-  if (lens === "Chase") yaw += 24;
+  const tilt = lens === "Down" ? Math.PI / 2 : flightTilt(radius);
+  let elevation = pitch * rad - tilt;
+
+  if (lens === "Chase") {
+    yaw += 24;
+    // Keep the view upright even if the satellite changes altitude mid-drag.
+    elevation = MathUtils.clamp(elevation, -Math.PI / 2, Math.PI / 2);
+  }
 
   const rotation = lens === "Chase" ? vehicle.clone() : vehicle;
   rotation.multiply(new Quaternion().setFromAxisAngle(north, -yaw * rad));
-  rotation.multiply(new Quaternion().setFromAxisAngle(small, (lens === "Down" ? -Math.PI / 2 : -tilt) + pitch * rad));
+  rotation.multiply(new Quaternion().setFromAxisAngle(small, elevation));
 
   const pose: Pose = { eye, rotation, fov: lens === "Down" ? 64 : 55 };
 
   if (lens === "Chase") {
-    // The craft stays at the orbital position while the camera moves behind it.
+    // The craft stays at the orbital position while the camera orbits it.
     pose.spacecraft = { position: eye.clone(), orientation: vehicle };
     eye.addScaledVector(new Vector3(0, 0, 1).applyQuaternion(rotation), 0.00024);
   }

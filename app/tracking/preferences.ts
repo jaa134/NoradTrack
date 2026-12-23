@@ -9,6 +9,7 @@ export function preferenceState() {
   const showPath = ref(true);
   const showSun = ref(true);
   const showClouds = ref(true);
+  const rideLabels = ref(true);
   const showStars = ref(true);
   const showLines = ref(true);
 
@@ -51,6 +52,7 @@ export function preferenceState() {
       showSun.value = prefs.sun !== false;
       showClouds.value = prefs.clouds !== false;
       showLines.value = prefs.lines !== false;
+      rideLabels.value = prefs.rideLabels !== false;
       showStars.value = prefs.stars !== false;
 
       const fx = prefs.earthFX;
@@ -68,7 +70,7 @@ export function preferenceState() {
   }
 
   watch(
-    [power, haptics, saved, style, showPath, showSun, showClouds, showStars, showLines, earthFX],
+    [power, haptics, saved, style, showPath, showSun, showClouds, rideLabels, showStars, showLines, earthFX],
     () => {
       try {
         localStorage.setItem(
@@ -81,6 +83,7 @@ export function preferenceState() {
             path: showPath.value,
             sun: showSun.value,
             clouds: showClouds.value,
+            rideLabels: rideLabels.value,
             lines: showLines.value,
             stars: showStars.value,
             earthFX: earthFX.value,
@@ -99,6 +102,7 @@ export function preferenceState() {
     haptics,
     earthFX,
     lightGraphics,
+    rideLabels,
     showStars,
     showLines,
     showSun,

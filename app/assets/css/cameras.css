@@ -272,12 +272,33 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
 
 @media (--short) and (max-width: 650px) {
   .sky-readout:has(small),
-  .ride-meta {
+  .ride-meta:not(:has(button)),
+  .ride-meta > span {
     display: none;
+  }
+
+  /* Keep recenter beside the lenses when the coordinates no longer fit. */
+  .ride-meta {
+    top: 60px;
+    right: var(--pad);
+    bottom: auto;
+    padding: 0;
+  }
+
+  .ride-meta .icon {
+    width: 40px;
+    height: 40px;
+    margin: 0;
   }
 
   .pass-range .ticks button {
     font-size: 9px;
+  }
+}
+
+@media (--short) and (max-width: 365px) {
+  main[data-mode="Ride"] .ride-controls button svg {
+    display: none;
   }
 }
 
@@ -310,4 +331,90 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
   .actions .chip {
     white-space: nowrap;
   }
+}
+
+.ride-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ride-labels > span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 3px 7px 11px;
+  color: #f8fcff;
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1.35;
+  text-align: center;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 5px #000,
+    0 0 12px #031023;
+  white-space: nowrap;
+}
+
+.ride-labels .city::after,
+.ride-labels .pin::after {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translate(-50%, 50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  content: "";
+  background: #effffd;
+  box-shadow:
+    0 0 0 1.5px #061425b0,
+    0 0 8px #071427d0;
+}
+
+.ride-labels .region {
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: var(--text-caption);
+  color: #cfeaffdb;
+}
+
+.ride-labels .pin {
+  max-width: calc(100% - 12px);
+  color: var(--accent);
+  background: linear-gradient(180deg, #061521ed, #061521b3);
+  border-radius: 10px;
+  padding: 7px 12px 11px;
+  font-size: var(--text-label);
+  z-index: 1;
+}
+
+.ride-labels .pin::after {
+  left: calc(50% + var(--pin-offset, 0px));
+  background: var(--accent);
+  width: 8px;
+  height: 8px;
+  box-shadow:
+    0 0 0 2px #0b1925,
+    0 0 0 3px #79f6d977;
+}
+
+.ride-labels .pin small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #e0eef7;
+  margin-top: 2px;
+  font-weight: 450;
+}
+
+.ride-labels .pin[data-below] {
+  padding-block: 11px 7px;
+}
+
+.ride-labels .pin[data-below]::after {
+  top: 0;
+  bottom: auto;
+  transform: translate(-50%, -50%);
 }

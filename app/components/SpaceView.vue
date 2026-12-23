@@ -13,6 +13,7 @@
   import { tileBudget } from "../rendering/terrain/grid";
   import { observationDay } from "../rendering/cloudData";
   import { pointLayer } from "../rendering/pointLayer";
+  import type { createRideLabels } from "../rendering/rideLabels";
   import { bindSceneInput } from "../rendering/sceneInput";
   import { makeLayers } from "../rendering/orbitLayers";
   import { modelFor } from "../rendering/spacecraft";
@@ -42,6 +43,9 @@
   const pauseLabel = `Local imagery pauses above ${maxDetailSpeed}×.`;
 
   const s = useTracker();
+  const props = defineProps<{ clean: boolean }>();
+  const labelHost = ref<HTMLElement>();
+  const showLabels = computed(() => s.mode === "Ride" && s.rideLabels && !props.clean && !!s.detail);
 
   const surface = ref<HTMLCanvasElement>(),
     tag = ref<HTMLElement>(),
@@ -89,10 +93,10 @@
     controls.maxDistance = 780;
     controls.rotateSpeed = 0.55;
 
-    const compact = innerWidth < 760 || matchMedia("(pointer: coarse)").matches;
-    const scale = compact ? 1024 : 2048;
+    const compact = matchMedia("(width < 760px), (pointer: coarse)");
+    const scale = compact.matches ? 1024 : 2048;
     const light = () => s.lightGraphics;
-    const high = () => s.earthFX.quality === "High" || (!compact && !light());
+    const high = () => s.earthFX.quality === "High" || (!compact.matches && !light());
 
     let effectTimer = 0;
     let detailTimer = 0;
@@ -184,6 +188,23 @@
       }
     }
 
+    let rideLabels: ReturnType<typeof createRideLabels> | undefined;
+
+    async function loadLabels(host: HTMLElement | undefined) {
+      rideLabels?.dispose();
+      rideLabels = undefined;
+      if (!host) return;
+
+      try {
+        const { createRideLabels } = await import("../rendering/rideLabels");
+        if (labelHost.value !== host) return;
+        rideLabels = createRideLabels(host, request);
+        request();
+      } catch {
+        // A missing place atlas should never interrupt the camera.
+      }
+    }
+
     let blocked = false;
 
     function project(pos: T.Vector3) {
@@ -206,7 +227,9 @@
     function updateTerrain(now: number, planet: boolean, navigating: boolean) {
       const radius = camera.position.length();
       const singleGrid = s.mode === "Globe" && !s.cinematic && !s.polarFocus;
-      const desktopGlobe = singleGrid && !compact && planet;
+      const atlas = s.style === "Atlas" && !!uniforms.atlas.value.image;
+      const desktopGlobe = singleGrid && !compact.matches && (planet || atlas);
+      terrain.setSource(s.style);
       const closeView = s.mode === "Ride" || radius < closeViewRadius;
 
       if (closeView || (desktopGlobe && radius < desktopMapRadius)) upgrade();
@@ -220,7 +243,8 @@
       }
 
       const inTileRange = closeView || (desktopGlobe && radius < desktopTileRadius);
-      const enabled = inTileRange && planet && s.earthFX.terrain && !!renderer && !light() && !fast;
+      const localDetail = atlas || (planet && s.earthFX.terrain);
+      const enabled = inTileRange && localDetail && !!renderer && !light() && !fast;
       const budget = high() ? tileBudget.high : tileBudget.compact;
 
       // Draw the base map before allocating tile storage. Compiling the
@@ -233,7 +257,8 @@
 
       const status = terrain.update(camera, {
         budget: enabled ? budget : 0,
-        singleGrid,
+        // Compact Atlas favors continuous border coverage over mixing levels.
+        singleGrid: singleGrid || (atlas && !high()),
         viewportHeight: canvas.height,
         reducedMotion: reduced.matches,
         now,
@@ -285,6 +310,10 @@
       uniforms.steps.value = high() && quality > 0.9 ? 9 : 5;
       uniforms.storms.value = +(effects.lightning && !reduced.matches && s.showSun && Math.abs(s.rate) <= 1);
 
+      // Convert one drawing-buffer pixel to a world-space width at unit depth.
+      const focalLength = canvas.height * camera.projectionMatrix.elements[5]! * 0.5;
+      uniforms.stormPixelWidth.value = 1 / focalLength;
+
       const cloudFade = T.MathUtils.smoothstep(2.3 - camera.position.length(), 0, 1.22);
       uniforms.cloudAmount.value = s.showClouds && s.style === "Earth" ? T.MathUtils.lerp(0.68, 0.98, cloudFade) : 0;
 
@@ -303,7 +332,7 @@
       if (navigation.transitioning) measureViewport();
       if (!width || !height || recovery.lost) return;
 
-      const covered = compact && s.panel && s.panel !== "Layers";
+      const covered = compact.matches && s.panel && s.panel !== "Layers";
       if (covered && !navigation.transitioning && s.data) return;
 
       const now = performance.now();
@@ -350,6 +379,12 @@
 
       if (renderer) renderer.render(scene, camera);
       else software!.render(camera, maps);
+
+      if (labelHost.value && rideLabels) {
+        if (labelHost.value.hidden !== navigation.transitioning) labelHost.value.hidden = navigation.transitioning;
+        if (!navigation.transitioning) rideLabels.draw(camera, width, height, s.lens === "Chase");
+      }
+
       label(nodeTag.value!, renderer ? layers.node() : null);
       label(tag.value!, s.detail ? a.fromArray(s.detail.p) : null);
 
@@ -370,12 +405,24 @@
       request();
     }
 
+    function refreshQuality() {
+      resetTextures();
+      request();
+    }
+
+    function viewportChanged() {
+      if (s.earthFX.quality === "Auto") refreshQuality();
+      else request();
+    }
+
+    compact.addEventListener("change", viewportChanged);
     const ro = new ResizeObserver(measureViewport);
     ro.observe(canvas);
     measureViewport();
     positions();
 
     const effects = [
+      watch(labelHost, loadLabels, { immediate: true }),
       watch(() => s.panel, request),
       watch([() => s.style, () => s.showClouds, () => s.showSun, () => s.earthFX.terrain], assets.loadBase),
       watch(() => s.data, positions),
@@ -383,26 +430,12 @@
       watch(() => s.layers.formation, layers.formation),
       watch(() => s.layers, request, { deep: true }),
 
-      watch(
-        () => s.power,
-        () => {
-          resetTextures();
-          request();
-        },
-      ),
+      watch([() => s.power, () => s.earthFX.quality], refreshQuality),
 
       watch(
         () => s.time,
         () => {
           if (!s.power && s.rate && !reduced.matches && s.mode === "Globe" && renderer && s.mask.length) request();
-        },
-      ),
-
-      watch(
-        () => s.earthFX.quality,
-        () => {
-          resetTextures();
-          request();
         },
       ),
 
@@ -446,20 +479,25 @@
       ),
     ];
 
-    const detachInput = bindSceneInput(
-      canvas,
-      s,
+    const detachInput = bindSceneInput(canvas, s, {
       aim,
       setLens,
-      () => navigation.isRide,
-      (point) => (project(point) ? tmp : null),
-    );
+      ride: () => navigation.isRide,
+      project: (point) => (project(point) ? tmp : null),
+      canPick: () => !props.clean && !navigation.transitioning,
+      pickSurface(x, y) {
+        rideLabels?.pick(camera, x, y, width, height);
+        request();
+      },
+    });
 
     cleanup = () => {
+      rideLabels?.dispose();
       detachInput();
       dispose();
       recovery.dispose();
       effects.forEach((stop) => stop());
+      compact.removeEventListener("change", viewportChanged);
       ro.disconnect();
       navigation.dispose();
       clearTimeout(effectTimer);
@@ -537,6 +575,12 @@
     <i />
     <span>Observer</span>
   </div>
+
+  <div
+    v-if="showLabels"
+    ref="labelHost"
+    class="ride-labels"
+  />
 
   <template v-if="s.mode === 'Ride'">
     <div

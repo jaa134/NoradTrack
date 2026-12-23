@@ -60,6 +60,30 @@ The checked-in WebP assets are ready to serve. To reproduce the [surface tiles](
 - For the global `lights-*` maps, resize the grayscale source with Lanczos to 4096 × 2048, then derive the smaller sizes. Apply `255 * max(0, (v - 1) / 254) ** 0.77` to each size before encoding at quality 93.
 - Keep the layout in [grid.ts](../app/rendering/terrain/grid.ts) and the alpha decoding in [surface.glsl](../app/rendering/shaders/surface.glsl) in sync. Change the asset path if the layout or encoding changes so cached images keep working with their original renderer.
 
+## Atlas imagery
+
+Globe and Ride use a separate [Atlas mosaic](../public/textures/atlas) generated from Natural Earth’s 1:10m [country outlines with lakes removed](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-countries/) (5.1.1) and [lakes and reservoirs](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-lakes/) (5.0.0). Use the standard lakes download. The software globe, style thumbnail and Map fallback still use the original color maps.
+
+The [tile cache](../app/rendering/terrain/cache.ts) reuses the Earth budgets and request limits. Changing style discards the current and previous grids. Outstanding responses belong to the requesting style. Ride on compact screens in Auto uses one Atlas zoom level for continuous borders.
+
+To reproduce the Atlas files, follow the [same grid](../app/rendering/terrain/grid.ts) at spans 1, 2, 4 and 8.
+
+- Project the source rings onto a longitude and latitude grid starting at 180° W, 90° N. Each 900 × 900 tile covers **899 intervals**. Write the common row and column to both neighbors, including the wrapped date line. Sample the separate 1024, 2048 and 4096 global maps at pixel centers.
+- Find each sample's shortest distance to a polygon edge in grid units. Ignore the artificial segments closing polygons along the antimeridian and South Pole. Distances are positive on land and negative over water. Clamp to ±2, round to the nearest sixteenth and encode lossless RGB WebP.
+- For signed distance `d`, red holds `(d + 2) / 4`, green holds `d + 0.5` and blue holds `1.15 - abs(d)`. Clamp each channel to 0–1 before converting to bytes. The [shader](../app/rendering/shaders/atlas.glsl) uses red for sharp close-ups, green and blue for distant land and border coverage. It draws the 15° grid separately.
+
+## Ride locations
+
+The [Ride atlas](../app/assets/data/ridePlaces.json) loads on demand when Ride has a position and geographic labels are enabled. It uses the [Natural Earth countries](https://www.naturalearthdata.com/downloads/50m-cultural-vectors/50m-admin-0-countries-2/) at 1:50m (5.1.1), [marine areas](https://www.naturalearthdata.com/downloads/50m-physical-vectors/) at 1:50m (5.1.0) and [populated places](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/) at 1:10m (simple, 5.1.2). The [source data is public domain](https://www.naturalearthdata.com/about/terms-of-use/).
+
+To rebuild the lookup, draw the marine polygons in ascending scale rank, then countries from largest vertex count to smallest on an equirectangular grid. Sample the center of each ⅛° cell, starting in the northwest. Region zero means open water. Each of the 1,440 rows holds pairs of exclusive east column and region index. The final edge is 2,880.
+
+Include matching country codes for capitals, world cities and places with `pop_max` of at least 100,000. Sort city rows south to north and store the name, longitude, latitude, country index and priority. Priority is the population rounded to thousands, with a minimum of 800 for national capitals.
+
+Island anchors come from the Island features in the Natural Earth 1:10m [physical labels](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-physical-labels/) (5.0.0). Intersect each feature with the country polygons, select a representative interior point in its largest land intersection and sort by descending intersection area.
+
+The [label layout](../app/rendering/rideLabelLayout.ts) keeps existing cities during small camera movements. It fills available positions by priority, leaving room for the horizon, spacecraft, controls and other labels. With fewer than three cities, up to two quieter geographic labels can appear. For a tap on the surface, the [lookup](../app/lib/ridePlaces.ts) finds the closest city within 75 km or falls back to the region.
+
 ## Map imagery
 
 [Map](../app/components/MapView.vue) uses a [longitude and latitude grid](../app/rendering/basemap/grid.ts) in EPSG:4326. OpenLayers starts at the widest overview, so its four levels correspond to tile spans 8, 4, 2 and 1. The [base layers](../app/rendering/basemap/layers.ts) keep a global image under Satellite tiles while they load or if a request fails.

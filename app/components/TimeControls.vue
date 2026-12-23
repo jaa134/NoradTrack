@@ -131,9 +131,12 @@
         <span
           v-if="!s.live"
           class="preview-dot"
-          >Preview ·</span
+          :class="{ paused: !s.rate }"
+          >{{ s.rate ? "Preview" : "Paused" }}</span
         >
-        {{ date }} · {{ clockZone }}
+        <span class="clock-date"
+          >{{ date }} <span>· {{ clockZone }}</span></span
+        >
         <component
           :is="expanded ? PhCaretDown : PhCaretUp"
           size="11"

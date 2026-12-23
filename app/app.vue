@@ -133,6 +133,7 @@
       <LazySpaceView
         v-else
         :key="s.renderVersion"
+        :clean="clean"
       />
     </div>
 
