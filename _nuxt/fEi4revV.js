@@ -1,0 +1,1 @@
+var e={top:0,right:0,bottom:0,left:0};function t(e){let t=getComputedStyle(e);return{top:parseFloat(t.paddingTop),right:parseFloat(t.paddingRight),bottom:parseFloat(t.paddingBottom),left:parseFloat(t.paddingLeft)}}function n(e,t){return e.top===t.top&&e.right===t.right&&e.bottom===t.bottom&&e.left===t.left}export{n,t as r,e as t};
