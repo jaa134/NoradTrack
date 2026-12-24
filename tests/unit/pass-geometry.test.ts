@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { Vector3 } from "three";
 import { compass, frame, illumination, normal, parseCatalog, rad, sample } from "../../app/lib/orbit";
 import { assess, viewingTarget } from "../../app/lib/planner";
+import { finderGuide } from "../../app/lib/finderGuide";
 import { hour, opticallyPossible } from "../../app/lib/passes";
 import { overhead } from "../../app/lib/radar";
 import { horizonLine } from "../../app/rendering/mapLayers";
@@ -82,6 +83,49 @@ describe("Viewing windows", () => {
       vi.unstubAllGlobals();
       vi.useRealTimers();
     }
+  });
+});
+
+describe("Finder guidance", () => {
+  const start = first.start.time;
+  const end = first.end.time;
+
+  it.each([
+    [17 * hour, "Upcoming", "Starts in 17h 0m 00s"],
+    [5 * 60_000, "Approaching", "Starts in 5m 00s"],
+    [1, "Approaching", "Starts in 0m 01s"],
+  ] as const)("points at the predicted start with %i ms to go", (lead, phase, timer) => {
+    const guide = finderGuide(start - lead, true, first, null, null);
+    expect(guide).toEqual({ phase, target: first.start, isStart: true, timer });
+  });
+
+  it("prefers the chosen start over a current position until the pass begins", () => {
+    const before = sample(station.sat, start - 1000, place)!;
+    expect(before.el).toBeGreaterThan(0);
+    expect(finderGuide(before.time, true, first, null, before).target).toBe(first.start);
+
+    const atStart = finderGuide(start, true, first, null, null);
+    expect(atStart.phase).toBe("Visible now");
+    expect(atStart.target).toBeNull();
+    expect(atStart.timer).toMatch(/ left$/);
+
+    const tracking = finderGuide(peak.time, true, first, null, peak);
+    expect(tracking.target).toBe(peak);
+    expect(tracking.isStart).toBe(false);
+    expect(finderGuide(end - 1, true, first, null, null).timer).toBe("0m 01s left");
+  });
+
+  it("clears both the marker and timer during the completion notice even with another pass queued", () => {
+    const previousEnd = start - hour;
+    const guide = finderGuide(previousEnd, true, first, previousEnd, peak);
+    expect(guide).toEqual({ phase: "Pass complete", target: null, isStart: false, timer: "" });
+    expect(finderGuide(previousEnd + 20_000, true, first, previousEnd, null).target).toBe(first.start);
+  });
+
+  it("never substitutes a future start or countdown for the preview position", () => {
+    const preview = finderGuide(start - hour, false, first, null, peak);
+    expect(preview).toEqual({ phase: "Preview", target: peak, isStart: false, timer: "" });
+    expect(finderGuide(start - hour, false, first, null, { ...peak, el: -1 }).target).toBeNull();
   });
 });
 

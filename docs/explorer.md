@@ -59,8 +59,8 @@ Reduced motion freezes atmospheric animation, disables lightning and uses immedi
 
 In Sky, set an observation point, select a satellite and choose Finder. The simulated view works with drag or arrow keys. Home centers the target. Opening Find from Tonight keeps that pass selected. Other markers identify above-horizon favorites and featured satellites.
 
-- **Upcoming** shows the start time, direction and elevation.
-- **Approaching** starts five minutes before the predicted window. The arrow points toward the predicted start position.
+- **Upcoming** marks the predicted start position, even hours ahead. If it's outside your view, follow the arrow. The countdown below the satellite name shows how long until the viewing window opens.
+- **Approaching** highlights the final five minutes. Keep aiming at the same start position as the countdown runs down.
 - **Visible now** tracks the moving object and counts down the remaining time. Visibility is an estimate. Clouds, terrain and local light can still obscure the satellite.
 - **Pass complete** appears for 20 seconds after the window closes. Finder then returns to the sky or shows the next opportunity.
 

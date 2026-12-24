@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { finderPhase } from "../lib/finderGuide";
+  import { finderGuide } from "../lib/finderGuide";
   import { satelliteName, clock } from "../lib/display";
   import { PhX, PhCaretDown, PhCamera, PhCompass, PhCrosshair, PhSlidersHorizontal } from "@phosphor-icons/vue";
   import { Vector3 } from "three";
@@ -9,6 +9,7 @@
   import { wrap } from "../lib/horizon";
   import { direction, localAxes, paintSky, skyCache } from "../lib/sky";
   import { manualAxes, viewProjection } from "../lib/pointing";
+  import { drawFinderRing, drawFinderTarget, drawTiltGuide, layoutFinderTarget } from "../rendering/finderTarget";
   import { useDeviceSession } from "../composables/useDeviceSession";
   import { finderDevices } from "../tracking/finderDevices";
   import { countdown } from "../lib/planner";
@@ -19,6 +20,7 @@
 
   const settings = ref(false);
   const settingsButton = ref<HTMLButtonElement>();
+  const statusPanel = ref<HTMLDivElement>();
 
   function dismissSettings(event: KeyboardEvent) {
     if (!settings.value || event.key !== "Escape") return;
@@ -37,7 +39,7 @@
     guided = ref(true);
 
   let drag: { x: number; y: number; az: number; el: number } | null = null;
-  const request = useCanvas(surface, draw);
+  const request = useCanvas(surface, draw, () => [statusPanel.value]);
   const sky = skyCache();
 
   const {
@@ -95,27 +97,32 @@
     { flush: "sync" },
   );
 
-  const phase = computed(() => finderPhase(s.now, s.live, s.target, endedAt.value));
+  const guide = computed(() => finderGuide(s.now, s.live, s.target, endedAt.value, s.detail));
+  const phase = computed(() => guide.value.phase);
+  const target = computed(() => guide.value.target);
+  const upcomingStart = computed(() => (guide.value.isStart ? guide.value.target : null));
+  const remaining = computed(() => guide.value.timer);
 
-  const target = computed(() => {
-    if (phase.value === "Approaching" && s.target) return { az: s.target.start.az, el: s.target.start.el, now: false };
-    if (phase.value === "Upcoming" || phase.value === "Pass complete") return null;
-    if (s.detail && s.detail.el >= 0) return { az: s.detail.az, el: s.detail.el, now: true };
-    return null;
-  });
+  const targetName = computed(() =>
+    upcomingStart.value ? "Start position" : satelliteName(s.selected, s.selectedInfo?.name),
+  );
 
   const label = computed(() => {
     const pass = s.target;
-    const t = target.value;
     if (phase.value === "Pass complete")
       return pass ? "Next sighting in " + countdown(pass.start.time - s.now) : "Viewing window ended";
 
-    if (pass && (phase.value === "Upcoming" || phase.value === "Approaching")) {
-      const start = pass.start;
+    const start = upcomingStart.value;
+
+    if (start) {
+      const direction = compass(start.az) + " · " + Math.round(start.el) + "° up";
+      if (phase.value === "Approaching") return "Look " + direction;
+
       const date = new Date(start.time).toLocaleDateString(undefined, { weekday: "short" });
-      const prefix = phase.value === "Upcoming" ? date + " " + clock(start.time) + " · Starts " : "Look ";
-      return prefix + compass(start.az) + " · " + Math.round(start.el) + "° up";
+      return date + " " + clock(start.time) + " · " + direction;
     }
+
+    const t = target.value;
 
     if (t) {
       const direction = compass(t.az) + " " + (Math.round(t.az) % 360) + "° · " + Math.round(t.el) + "° up";
@@ -126,14 +133,6 @@
     if (!s.live) return "Below the horizon at preview time";
     if (s.calculating || pass) return "Updating position…";
     return s.predictionError ? "Prediction unavailable" : "No viewing window in the next 24 h";
-  });
-
-  const remaining = computed(() => {
-    if (!s.target) return "";
-    if (phase.value === "Visible now") return countdown(s.target.end.time - s.now) + " left";
-    if (phase.value === "Upcoming" || phase.value === "Approaching")
-      return "In " + countdown(s.target.start.time - s.now);
-    return "";
   });
 
   function center() {
@@ -180,8 +179,9 @@
     if (e.key === "Home") center();
   }
 
-  function draw({ ctx, w, h }: Surface) {
+  function draw(frame: Surface) {
     if (!s.place) return;
+    const { ctx, w, h } = frame;
     const axes = currentAxes() ?? manualAxes(az.value, el.value);
     const { locate, aim } = viewProjection(axes, w, h, field.value);
     const relative = relativeOnly.value;
@@ -190,6 +190,10 @@
     caption.value = relative
       ? "Tilt " + elevation
       : compass(aim.az) + " " + (Math.round(aim.az) % 360) + "° · " + elevation;
+
+    const position = status.value === "interrupted" ? null : target.value;
+    const projected = position && !relative ? locate(direction(position.az, position.el)) : null;
+    const layout = projected ? layoutFinderTarget(frame, projected, statusPanel.value?.offsetTop || h) : null;
 
     if (!relative) {
       paintSky(
@@ -204,6 +208,7 @@
         s.showLines,
         s.showStars,
         true,
+        layout?.reserved,
       );
     }
 
@@ -213,14 +218,6 @@
     ctx.textBaseline = "middle";
     ctx.shadowColor = "#021321";
     ctx.shadowBlur = 4;
-
-    const ring = (x: number, y: number, r: number, color: string) => {
-      ctx.strokeStyle = color;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.stroke();
-    };
-
     ctx.fillStyle = "#d1edff";
 
     for (let i = 0; i < 360; i += 2) {
@@ -247,66 +244,16 @@
         if (v.z < 0) continue;
         const p = locate(v);
         if (p.z <= 0 || p.x < 0 || p.x > w || p.y < 0 || p.y > h) continue;
-        ring(p.x, p.y, 4, "#d3e5fa");
+        drawFinderRing(ctx, p.x, p.y, 4, "#d3e5fa");
         ctx.fillText(satelliteName(id, obj.name), p.x, p.y + 14);
       }
     }
 
-    const t = target.value;
-    ring(w / 2, h / 2, 19, "#e1f7ffab");
-    ring(w / 2, h / 2, 2, "#fff");
-    if (!t || status.value === "interrupted") return;
-    const accent = "#77ffda";
+    drawFinderRing(ctx, w / 2, h / 2, 19, "#e1f7ffab");
+    drawFinderRing(ctx, w / 2, h / 2, 2, "#fff");
 
-    // Without a north reference, only elevation can be compared to the target.
-    if (relative) {
-      const difference = Math.round(t.el - aim.el);
-      ctx.fillStyle = accent;
-
-      ctx.fillText(
-        Math.abs(difference) <= 1
-          ? "At target elevation"
-          : `Tilt ${difference > 0 ? "up" : "down"} ${Math.abs(difference)}°`,
-        w / 2,
-        h / 2 - 34,
-      );
-
-      return;
-    }
-
-    const pt = locate(direction(t.az, t.el));
-    ctx.fillStyle = accent;
-    ctx.lineWidth = 2;
-    const maxX = w / 2 - 38,
-      maxY = Math.max(34, h / 2 - (h < 500 ? 112 : 175));
-
-    if (pt.z > 0 && Math.abs(pt.x - w / 2) < maxX && Math.abs(pt.y - h / 2) < maxY) {
-      ring(pt.x, pt.y, 11, accent);
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillText(t.now ? satelliteName(s.selected, s.selectedInfo?.name) : "Start position", pt.x, pt.y - 28);
-    } else {
-      const dx = Math.cos(pt.arrow),
-        dy = Math.sin(pt.arrow);
-      const scale = Math.min(maxX / Math.abs(dx), maxY / Math.abs(dy));
-      const x = w / 2 + dx * scale,
-        y = h / 2 + dy * scale;
-
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(pt.arrow);
-      ctx.beginPath();
-      ctx.moveTo(13, 0);
-      ctx.lineTo(-10, -10);
-      ctx.lineTo(-4, 0);
-      ctx.lineTo(-10, 10);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-
-      ctx.fillText(Math.round(pt.distance) + "°", x - dx * 36, y - dy * 36);
-    }
+    if (layout) drawFinderTarget(ctx, layout, targetName.value);
+    else if (position) drawTiltGuide(frame, position.el - aim.el);
   }
 
   useDeviceSession(() => {
@@ -493,6 +440,7 @@
     </section>
 
     <div
+      ref="statusPanel"
       class="finder-bottom glass"
       :data-phase="phase"
     >
@@ -502,7 +450,12 @@
       </div>
       <div class="finder-status">
         <span>{{ label }}</span>
-        <strong v-if="remaining">{{ remaining }}</strong>
+        <span
+          v-if="remaining"
+          role="timer"
+        >
+          {{ remaining }}
+        </span>
       </div>
 
       <div

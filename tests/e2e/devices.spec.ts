@@ -162,7 +162,7 @@ test("Finder keeps permission feedback visible and manual aiming usable", async 
   await expect(aim).toContainText("275°");
 });
 
-test("Finder guides the same predicted sighting through its live phases", async ({ page }) => {
+async function openUpcomingPass(page: Page) {
   const { tap, button } = controls(page);
   await tap("Exit finder");
   await tap("Tonight");
@@ -181,22 +181,97 @@ test("Finder guides the same predicted sighting through its live phases", async 
   await expect(subject).toHaveText(name);
 
   await tap("Find in live finder");
-  const phase = page.locator(".finder-subject small");
+  await page.clock.setFixedTime(new Date(start - 17 * 60 * 60_000));
+  await tap("Camera");
+  await expect(button("Stop")).toBeVisible();
   await expect(page.locator(".finder-subject span")).toHaveText(name);
-  await expect(phase).toHaveText("Upcoming");
-  await expect(button("Center target")).toBeHidden();
+  await expect(page.getByRole("timer")).toHaveText("Starts in 17h 0m 00s");
+  await expect(page.getByRole("timer")).toBeInViewport({ ratio: 1 });
+  return { start, end };
+}
 
-  await page.clock.setFixedTime(new Date(start - 120000));
-  await expect(phase).toHaveText("Approaching");
+function guidancePixels(page: Page, region: "center" | "left") {
+  return page.locator(".finder canvas").evaluate((canvas: HTMLCanvasElement, region) => {
+    const ctx = canvas.getContext("2d")!;
+    const { width, height } = canvas;
+    const scale = width / canvas.clientWidth;
+    const { data } =
+      region === "left"
+        ? ctx.getImageData(0, 0, 60 * scale, height)
+        : ctx.getImageData(width / 2 - 16, height / 2 - 16, 32, 32);
+
+    // Count the mint marker or arrow, excluding the white aiming ring and sky labels.
+    let count = 0;
+
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] === 119 && data[i + 1] === 255 && data[i + 2] === 218 && data[i + 3] === 255) count++;
+    }
+
+    return count;
+  }, region);
+}
+
+test("Finder points back to the start when the phone turns away hours before a pass", async ({ page }) => {
+  const { tap, mobile, button } = controls(page);
+  if (mobile) await page.setViewportSize({ width: 320, height: 568 });
+
+  const timer = page.getByRole("timer");
+  await expect(timer).toHaveText(/^Starts in \d+h /);
+  const before = await timer.innerText();
+  await tap("Camera");
+  await expect(button("Stop")).toBeVisible();
+  await expect(timer).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => guidancePixels(page, "center")).toBeGreaterThan(60);
+
+  // Turn a quarter turn clockwise from the predicted bearing, putting the start on the left.
+  const aim = page.locator(".aim-label");
+  const bearing = Number((await aim.innerText()).match(/(\d+)°/)![1]);
+  await tap("Compass");
+  await expect(aim).toContainText("Waiting for compass");
+  await orient(page, 0, { heading: (bearing + 90) % 360, accuracy: 5 });
+  await expect(aim).toContainText("Device compass");
+  await expect.poll(() => guidancePixels(page, "left")).toBeGreaterThan(60);
+  await expect.poll(() => guidancePixels(page, "center")).toBe(0);
+  await expect(timer).toHaveText(before);
+});
+
+test("Finder guides the same predicted sighting through its live phases", async ({ page }) => {
+  const { button, tap } = controls(page);
+  const { start, end } = await openUpcomingPass(page);
+  const phase = page.locator(".finder-subject small");
+  const timer = page.getByRole("timer");
+  await expect(phase).toHaveText("Upcoming");
   await expect(button("Center target")).toBeVisible();
+  await expect.poll(() => guidancePixels(page, "center")).toBeGreaterThan(60);
+
+  await page.clock.setFixedTime(new Date(start - 17 * 60 * 60_000 + 1000));
+  await expect(timer).toHaveText("Starts in 16h 59m 59s");
+
+  await page.clock.setFixedTime(new Date(start - 5 * 60_000));
+  await expect(phase).toHaveText("Approaching");
+  await expect(timer).toHaveText("Starts in 5m 00s");
+  await expect.poll(() => guidancePixels(page, "center")).toBeGreaterThan(60);
+  await expect(button("Center target")).toBeVisible();
+
+  await page.clock.setFixedTime(new Date(start - 1000));
+  await expect(timer).toHaveText("Starts in 0m 01s");
+
+  await page.clock.setFixedTime(new Date(start));
+  await expect(phase).toHaveText("Visible now");
+  await expect(timer).toContainText("left");
 
   await page.clock.setFixedTime(new Date((start + end) / 2));
   await expect(phase).toHaveText("Visible now");
-  await expect(page.locator(".finder-status")).toContainText("left");
+  await expect(page.locator(".finder-status")).toContainText("Estimated visibility");
+  await expect.poll(() => guidancePixels(page, "center")).toBe(0);
+  await tap("Center target");
+  await expect.poll(() => guidancePixels(page, "center")).toBeGreaterThan(60);
 
   await page.clock.setFixedTime(new Date(end + 1000));
   await expect(phase).toHaveText("Pass complete");
+  await expect(timer).toBeHidden();
   await expect(button("Center target")).toBeHidden();
+  await expect.poll(() => guidancePixels(page, "center")).toBe(0);
 
   await page.clock.setFixedTime(new Date(end + 21000));
   await expect(phase).not.toHaveText("Pass complete");

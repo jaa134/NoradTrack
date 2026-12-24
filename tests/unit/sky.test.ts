@@ -7,6 +7,7 @@ import { assess, calendarFile, nightWindow, trains, solarHeight } from "../../ap
 import { angles, direction, skyFor, stars } from "../../app/lib/sky";
 import { deviceAxes, manualAxes, turnAxes, viewProjection } from "../../app/lib/pointing";
 import { Vector3 } from "three";
+import { layoutFinderTarget } from "../../app/rendering/finderTarget";
 import { horizonRadius } from "../../app/rendering/space";
 import { sunVisibility } from "../../app/rendering/solarDisc";
 import { findPasses, nextRise } from "../fixtures/passes";
@@ -92,6 +93,41 @@ describe("Phone aiming", () => {
     expect(locate(direction(1, 20)).x).toBeGreaterThan(190);
     expect(locate(direction(359, 22)).y).toBeLessThan(385);
     expect(locate(direction(179, -20)).z).toBeLessThan(0);
+  });
+});
+
+describe("Finder target layout", () => {
+  const viewport = { w: 390, h: 844 };
+  const { locate } = viewProjection(manualAxes(0, 0), viewport.w, viewport.h, 68);
+
+  it("reserves the marker and its label at the projected position", () => {
+    const point = locate(direction(5, 10));
+    const marker = layoutFinderTarget(viewport, point, 680);
+    expect(marker.kind).toBe("marker");
+    expect(marker.labelY).toBeLessThan(point.y);
+
+    expect(marker.reserved).toEqual([
+      [point.x, point.y],
+      [point.x, marker.labelY],
+    ]);
+  });
+
+  it("points left toward a target behind the observer and keeps its distance label inside", () => {
+    const point = locate(direction(250, 0));
+    const arrow = layoutFinderTarget(viewport, point, 680);
+    expect(arrow).toMatchObject({ kind: "arrow", angle: point.arrow, distance: point.distance });
+    expect(arrow.x).toBeLessThan(viewport.w / 2);
+    expect(arrow.labelX).toBeGreaterThan(arrow.x);
+  });
+
+  it("switches from a marker to an arrow when the status panel covers the target", () => {
+    const point = locate(direction(0, -20));
+    expect(layoutFinderTarget(viewport, point, 700).kind).toBe("marker");
+
+    const arrow = layoutFinderTarget(viewport, point, 620);
+    expect(arrow.kind).toBe("arrow");
+    expect(arrow.y).toBeLessThan(620);
+    expect(arrow.labelY).toBeLessThan(arrow.y);
   });
 });
 

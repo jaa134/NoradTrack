@@ -318,11 +318,6 @@
   }
 }
 
-.finder-status strong {
-  font-variant-numeric: tabular-nums;
-  color: var(--fg);
-}
-
 [data-phase="Approaching"] .finder-subject small {
   color: #ffe2ad;
   background: #ffc15c1c;
@@ -333,8 +328,10 @@
   background: #73fadd1a;
 }
 
-[data-phase="Approaching"] .finder-status strong,
-[data-phase="Visible now"] .finder-status strong {
+.finder-status [role="timer"] {
   color: var(--accent);
   font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
