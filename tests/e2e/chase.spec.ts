@@ -4,7 +4,7 @@ import { controls, openTracker, pausedOrbit, test } from "./explorer";
 
 declare global {
   interface Window {
-    drawnMeshes: Set<number>;
+    satelliteByIndexCount: Map<number, number>;
   }
 }
 
@@ -18,23 +18,32 @@ function trackModelRequests(page: Page) {
   return models;
 }
 
-// A successful download alone would also pass if decoding fell back to the basic mesh.
+// Check actual draws so a failed decode followed by a preview mesh cannot pass.
 async function trackMeshDraws(page: Page) {
   await page.addInitScript(() => {
     const gl = WebGL2RenderingContext.prototype;
     const draw = gl.drawElements;
-    window.drawnMeshes = new Set();
+    window.satelliteByIndexCount = new Map();
 
     gl.drawElements = function (mode, count, type, offset) {
       draw.call(this, mode, count, type, offset);
-      if (mode === this.TRIANGLES) window.drawnMeshes.add(count);
+
+      // Shared designs have identical index counts. Record which satellite
+      // the worker had positioned when the renderer drew this mesh.
+      const frame = window.lastFrame;
+      if (mode === this.TRIANGLES && frame?.detail) window.satelliteByIndexCount.set(count, frame.id);
     };
   });
 }
 
-async function waitForMesh(page: Page, path: string) {
+async function expectMeshDraw(page: Page, id: number, path: string) {
   const { indices } = readSpacecraft(path);
-  await page.waitForFunction((count) => window.drawnMeshes.has(count), indices, { timeout: 15000 });
+
+  await expect
+    .poll(() => page.evaluate((count) => window.satelliteByIndexCount.get(count), indices), {
+      message: `Expected ${path} to be drawn for NORAD ${id}`,
+    })
+    .toBe(id);
 }
 
 test("Chase loads only the selected ISS model and supports zoom without selecting Earth", async ({ page }) => {
@@ -98,58 +107,75 @@ test("Chase loads only the selected ISS model and supports zoom without selectin
   expect(errors).toEqual([]);
 });
 
-test("Chase draws the selected spacecraft and reuses shared designs", async ({ page }) => {
+async function openChase(page: Page, initialId: number, initialModel: string) {
   const { tap, mobile } = controls(page);
   const quality = mobile ? "compact" : "standard";
-  const models = trackModelRequests(page);
-  const expected: string[] = [];
+  const requests = trackModelRequests(page);
+  const expectedRequests: string[] = [];
+  const search = page.getByRole("searchbox");
+  const summary = page.locator(".summary");
+
+  // Keep the real spacecraft and shadows, but skip unrelated work on the software GPU.
+  await page.addInitScript(() => {
+    const settings = { clouds: false, earthFX: { terrain: false } };
+    localStorage.setItem("noradtrack.preferences.v1", JSON.stringify(settings));
+  });
+
   await trackMeshDraws(page);
 
-  async function choose(id: string, model?: string) {
+  async function expectModel(id: number, model: string) {
+    const path = `/models/${model}-${quality}.glb`;
+    if (expectedRequests.at(-1) !== path) expectedRequests.push(path);
+
+    await expect(summary).toContainText(`NORAD ${id}`);
+    await expectMeshDraw(page, id, path);
+    expect(requests).toEqual(expectedRequests);
+  }
+
+  await openTracker(page, pausedOrbit(initialId));
+  await expectModel(initialId, initialModel);
+
+  return async function choose(id: number, model: string) {
     await tap("Find a satellite");
-    const search = page.getByRole("searchbox");
-    await search.fill(id);
+    await search.fill(String(id));
     await search.press("Enter");
-    await expect(page.locator(".summary")).toContainText("NORAD " + id);
-    if (model) await expectDraw(model);
-  }
+    await expectModel(id, model);
+  };
+}
 
-  async function expectDraw(name: string) {
-    const path = `/models/${name}-${quality}.glb`;
-    expected.push(path);
-    await waitForMesh(page, path);
-    expect(models).toEqual(expected);
-  }
+test("Chase draws the selected spacecraft and reuses the OneWeb design", async ({ page }) => {
+  const choose = await openChase(page, 20580, "hubble");
+  const cameraHint = page.locator(".ride-meta small");
 
-  await openTracker(page, pausedOrbit(20580));
-  await expectDraw("hubble");
+  await choose(43873, "gps");
+  await choose(64776, "starlink");
 
-  await choose("43873", "gps");
-  await choose("64776", "starlink");
-  await choose("48274", "tiangong");
-
-  // A second OneWeb satellite should reuse the mesh but start with a fresh camera.
-  await choose("44057", "oneweb");
+  await choose(44057, "oneweb");
   await page.locator("canvas.surface").press("Equal");
-  await expect(page.locator(".ride-meta small")).toContainText("1.2×");
-  await choose("44058");
-  await expect(page.locator(".ride-meta small")).toContainText("OneWeb · Pinch or scroll");
+  await expect(cameraHint).toContainText("1.2×");
 
-  await choose("63254", "longbow");
-  await choose("64580", "earthdaily");
-  await choose("68495", "gravitas");
+  // The second OneWeb satellite reuses the mesh but starts with a fresh camera.
+  await choose(44058, "oneweb");
+  await expect(cameraHint).toContainText("OneWeb · Pinch or scroll");
 
-  await choose("60379", "qianfan");
-  await choose("27424", "aqua");
+  await choose(48274, "tiangong");
+});
 
-  await choose("28376", "generic");
+test("Chase draws both YAM designs, Gravitas, Qianfan, Aqua and the generic fallback", async ({ page }) => {
+  const choose = await openChase(page, 63254, "longbow");
+
+  await choose(64580, "earthdaily");
+  await choose(68495, "gravitas");
+  await choose(60379, "qianfan");
+  await choose(27424, "aqua");
+
+  await choose(28376, "generic");
   await expect(page.locator(".ride-meta small")).toContainText("Generic");
-  await page.waitForLoadState("networkidle");
-  expect(models).toEqual(expected);
 });
 
 test("Chase keeps drawing the current model until High graphics are ready", async ({ page }) => {
   const { tap, mobile } = controls(page);
+  const gpsId = 43873;
   const initial = mobile ? "/models/gps-compact.glb" : "/models/gps-standard.glb";
   const upgrade = "/models/gps-high.glb";
   const models = trackModelRequests(page);
@@ -163,22 +189,22 @@ test("Chase keeps drawing the current model until High graphics are ready", asyn
   });
 
   try {
-    await openTracker(page, pausedOrbit(43873));
-    await waitForMesh(page, initial);
+    await openTracker(page, pausedOrbit(gpsId));
+    await expectMeshDraw(page, gpsId, initial);
     await tap("Layer settings");
     await page.getByRole("button", { name: /^Earth\b/, expanded: false }).click();
     await page.getByRole("group", { name: "Earth graphics" }).getByRole("button", { name: "High" }).click();
     await expect.poll(() => models).toEqual([initial, upgrade]);
 
     // Require a fresh draw while the replacement is blocked, even on a paused orbit.
-    await page.evaluate(() => window.drawnMeshes.clear());
+    await page.evaluate(() => window.satelliteByIndexCount.clear());
     await tap("Close panel");
-    await waitForMesh(page, initial);
+    await expectMeshDraw(page, gpsId, initial);
   } finally {
     download.resolve(undefined);
   }
 
-  await waitForMesh(page, upgrade);
+  await expectMeshDraw(page, gpsId, upgrade);
   expect(models).toEqual([initial, upgrade]);
 });
 

@@ -76,39 +76,64 @@ test.describe("landscape Ride", () => {
   });
 });
 
-test("Ride opens in Chase and stays in Chase after dragging and recentering", async ({ page }) => {
-  const { tap, button, mobile, viewport, reachable } = controls(page);
-  await openTracker(page, overEurope);
-  await reachable(".ride-controls button");
-  await expect(page.locator(".ride-controls button")).toHaveText(["Chase", "Ahead", "Down"]);
-  await expect(button("Chase")).toHaveAttribute("aria-pressed", "true");
-
+async function dragChaseCamera(page: Page) {
+  const { mobile, viewport, button, reachable } = controls(page);
   const x = Math.round(viewport.width * 0.35);
   const y = Math.round(viewport.height * 0.48);
 
-  if (mobile) {
-    const client = await page.context().newCDPSession(page);
-    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-    await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + 105, y: y + 55 }] });
-    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  } else {
+  if (!mobile) {
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 350, y + 100, { steps: 6 });
     await page.mouse.up();
+    return;
   }
 
-  await expect(button("Recenter camera")).toBeVisible();
-  await expect(button("Chase")).toHaveAttribute("aria-pressed", "true");
+  const client = await page.context().newCDPSession(page);
+
+  try {
+    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + 105, y: y + 55 }] });
+
+    // Wait for the drag to register before lifting the finger.
+    await expect(button("Recenter camera")).toBeVisible();
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  } finally {
+    await client.detach();
+  }
+
+  // Ride temporarily disables the lens controls while dragging.
+  await reachable(".ride-controls button, .ride-meta button");
+}
+
+test("Ride opens in Chase and stays in Chase after dragging and recentering", async ({ page }) => {
+  const { tap, button, reachable } = controls(page);
+  const recenter = button("Recenter camera");
+  const canvas = page.locator("canvas.surface");
+
+  async function expectChase(position: "centered" | "rotated") {
+    await expect(button("Chase")).toHaveAttribute("aria-pressed", "true");
+    if (position === "centered") await expect(recenter).toBeHidden();
+    else await expect(recenter).toBeVisible();
+  }
+
+  await openTracker(page, overEurope);
+  await reachable(".ride-controls button");
+  await expect(page.locator(".ride-controls button")).toHaveText(["Chase", "Ahead", "Down"]);
+  await expectChase("centered");
+
+  await dragChaseCamera(page);
+  await expectChase("rotated");
   await expect(page.locator(".ride-labels .pin")).toHaveCount(0);
+
   await tap("Recenter camera");
-  await expect(button("Recenter camera")).toBeHidden();
-  await page.locator("canvas.surface").press("ArrowLeft");
-  await expect(button("Chase")).toHaveAttribute("aria-pressed", "true");
-  await expect(button("Recenter camera")).toBeVisible();
-  await page.locator("canvas.surface").press("Home");
-  await expect(button("Recenter camera")).toBeHidden();
-  await expect(button("Chase")).toHaveAttribute("aria-pressed", "true");
+  await expectChase("centered");
+
+  await canvas.press("ArrowLeft");
+  await expectChase("rotated");
+
+  await canvas.press("Home");
+  await expectChase("centered");
 });
 
 test("Ride geographic labels switch immediately and remember the setting on reload", async ({ page }) => {

@@ -4,7 +4,15 @@ import type { PropagationReply } from "../../app/types/workers";
 
 declare global {
   interface Window {
-    lastFrame?: { count: number; bytes: number; velocity: boolean; radar: boolean; detail: boolean };
+    lastFrame?: {
+      id: number;
+      count: number;
+      bytes: number;
+      velocity: boolean;
+      radar: boolean;
+      detail: boolean;
+    };
+
     firstFrameMs?: number;
   }
 }
@@ -25,9 +33,10 @@ export const test = base.extend({
 
           this.addEventListener("message", ({ data }: MessageEvent<PropagationReply>) => {
             if (data?.type !== "frame") return;
-            const { count, points, velocity, contacts, detail } = data.result;
+            const { id, count, points, velocity, contacts, detail } = data.result;
 
             window.lastFrame = {
+              id,
               count,
               bytes: points.byteLength,
               velocity: !!velocity,

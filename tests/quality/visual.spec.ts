@@ -493,6 +493,8 @@ for (const volume of [true, false]) {
   const layer = volume ? "volumetric" : "flat";
 
   test(`Ride clouds stay continuous at the antimeridian (${layer})`, async ({ page }) => {
+    const { tap, button } = controls(page);
+
     // STARLINK-34637 looks down on a dense cloud bank just east of New Zealand.
     await page.setViewportSize({ width: 1450, height: 878 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -501,21 +503,30 @@ for (const volume of [true, false]) {
       localStorage.setItem("noradtrack.preferences.v1", JSON.stringify({ earthFX: { volume, quality: "High" } }));
     }, volume);
 
-    await openTracker(page, "?view=Ride&sat=64776&at=2026-12-23T02:06:17.000Z");
+    // Chase can start these downloads before switching to Down. Response
+    // headers alone can arrive while the low-resolution clouds are still in use.
+    const pendingImages = new Set(["/textures/clouds-4096.webp", "/textures/surface/863.webp"]);
 
-    const localImagery = page.waitForResponse((response) => response.url().endsWith("/surface/863.webp"));
-    await controls(page).tap("Down");
-    await localImagery;
-    await page.waitForLoadState("networkidle");
+    page.on("requestfinished", (request) => {
+      if (request.existingResponse()?.ok()) pendingImages.delete(new URL(request.url()).pathname);
+    });
+
+    await openTracker(page, "?view=Ride&sat=64776&at=2026-12-23T02:06:17.000Z");
+    await tap("Down");
+    await expect(button("Down")).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => [...pendingImages], { timeout: 30_000, message: "Missing Ride imagery" }).toEqual([]);
 
     // Inspect the cloud bank alone. A broken wrap produces a narrow diagonal
     // of dark pixels surrounded by bright clouds on both sides.
-    const crop = await page.screenshot({ clip: { x: 925, y: 451, width: 235, height: 231 } });
+    const clip = { x: 925, y: 451, width: 235, height: 231 };
 
-    const { brightPixels, darkSpikes } = await inspectScene(page, crop);
+    await expect(async () => {
+      const crop = await page.screenshot({ clip });
+      const { brightPixels, darkSpikes } = await inspectScene(page, crop);
 
-    expect(brightPixels, "The cloud bank must be visible").toBeGreaterThan(10_000);
-    expect(darkSpikes, "A dashed line crosses the clouds").toBeLessThan(10);
+      expect(brightPixels, "The cloud bank must be visible").toBeGreaterThan(10_000);
+      expect(darkSpikes, "A dashed line crosses the clouds").toBeLessThan(10);
+    }).toPass({ timeout: 15_000 });
   });
 }
 
