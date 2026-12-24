@@ -15,12 +15,13 @@
   import { pointLayer } from "../rendering/pointLayer";
   import type { createRideLabels } from "../rendering/rideLabels";
   import { bindSceneInput } from "../rendering/sceneInput";
+  import { noInsets, sameInsets, sceneInsets } from "../rendering/viewport";
   import { makeLayers } from "../rendering/orbitLayers";
   import { modelFor, modelQuality } from "../rendering/chase/catalog";
   import { createChaseRenderer } from "../rendering/chase/renderer";
   import { makeSpace } from "../rendering/space";
   import { moonAt } from "../lib/sky";
-  import { globePose, type Lens, type SpacecraftPose } from "../rendering/camera";
+  import { globeFov, globePose, type Lens, type SpacecraftPose } from "../rendering/camera";
   import {
     PhArrowCounterClockwise,
     PhNavigationArrow,
@@ -98,12 +99,11 @@
 
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const scene = new T.Scene(),
-      camera = new T.PerspectiveCamera(42, 1, 0.002, 1800);
+      camera = new T.PerspectiveCamera(globeFov, 1, 0.002, 1800);
     const controls = new OrbitControls(camera, canvas);
     controls.enablePan = false;
     controls.minDistance = 1.032;
     controls.maxDistance = 780;
-    controls.rotateSpeed = 0.55;
 
     const compact = matchMedia("(width < 760px), (pointer: coarse)");
     const scale = compact.matches ? 1024 : 2048;
@@ -167,14 +167,20 @@
       canTour: !!spaceScene,
     });
 
+    const container = canvas.parentElement!;
+    let insets = noInsets;
+
     function measureViewport() {
       const nextWidth = canvas.clientWidth;
       const nextHeight = canvas.clientHeight;
-      if (nextWidth === width && nextHeight === height) return;
+      const next = sceneInsets(container);
 
+      if (nextWidth === width && nextHeight === height && sameInsets(next, insets)) return;
+
+      insets = next;
       width = nextWidth;
       height = nextHeight;
-      if (width && height) navigation.resize(width, height);
+      if (width && height) navigation.resize(width, height, insets);
     }
 
     // Resizing clears the canvas. Only do it in a frame that will draw Earth,
@@ -186,13 +192,10 @@
         return;
       }
 
-      // Globe and Ride have different insets. Follow the animated aspect
-      // ratio with the camera and reuse the buffer until the move ends.
       renderer.getSize(renderSize);
       const pixelRatio = ratio();
-      const resize = renderSize.x !== width || (!navigation.transitioning && renderSize.y !== height);
 
-      if (resize || renderer.getPixelRatio() !== pixelRatio) {
+      if (renderSize.x !== width || renderSize.y !== height || renderer.getPixelRatio() !== pixelRatio) {
         renderer.setDrawingBufferSize(width, height, pixelRatio);
       }
     }
@@ -354,7 +357,6 @@
     }
 
     function render() {
-      if (navigation.transitioning) measureViewport();
       if (!width || !height || recovery.lost) return;
 
       const covered = compact.matches && s.panel && s.panel !== "Layers";
@@ -446,6 +448,7 @@
     compact.addEventListener("change", viewportChanged);
     const ro = new ResizeObserver(measureViewport);
     ro.observe(canvas);
+    ro.observe(container);
     measureViewport();
     positions();
 

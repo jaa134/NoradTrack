@@ -160,17 +160,8 @@ strong {
 
 .visual {
   position: absolute;
-  inset: 62px 0 calc(var(--dock) + var(--bottom));
-  z-index: -1;
-}
-
-[data-mode="Ride"] .visual,
-.clean .visual {
   inset: 0;
-}
-
-[data-mode="Map"] .visual {
-  inset: 76px 0 calc(var(--dock) + var(--bottom) + 10px);
+  z-index: -1;
 }
 
 .surface {

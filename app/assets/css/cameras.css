@@ -4,6 +4,10 @@
   transition: inset 0.65s cubic-bezier(0.25, 0.66, 0.25, 1);
 }
 
+main:is([data-mode="Globe"], [data-mode="Ride"]) .visual {
+  transition: padding 0.45s ease-out;
+}
+
 @keyframes arrive {
   from {
     opacity: 0.2;
@@ -14,13 +18,61 @@
   }
 }
 
-main[data-mode="Sky"] .visual,
-main[data-mode="Ride"] .visual {
-  inset: 0;
+/* The scene fills the window. Its content box frames the globe and map
+   between the controls without clipping the imagery behind them. */
+main:is([data-mode="Globe"], [data-mode="Map"]):not(.clean) .visual {
+  padding-block: var(--scene-top) var(--scene-bottom);
+  padding-inline: var(--scene-left, 0px) var(--scene-right, 0px);
 }
 
-main.clean .visual {
-  inset: 0;
+main[data-mode="Map"]:not(.clean) .visual {
+  padding-top: calc(var(--map-options-top, var(--scene-top)) + 50px + var(--map-notice, 0px));
+}
+
+@media (--tall), (max-width: 490px) {
+  main[data-mode="Map"]:has(.indicators > :not([role="status"])) {
+    --map-notice: 54px;
+  }
+}
+
+@media (--wide) and (--tall) {
+  main {
+    --scene-top: 64px;
+    --scene-bottom: calc(var(--dock) + var(--bottom));
+    --scene-left: calc(var(--pad) + 236px);
+    --scene-right: calc(var(--pad) + 66px);
+    --map-options-top: 82px;
+  }
+
+  main.collapsed {
+    --scene-left: var(--scene-right);
+  }
+}
+
+@media (--wide) and (--tablet) and (--tall) {
+  main {
+    --scene-left: var(--scene-right);
+  }
+}
+
+@media (--narrow) and (--tall) {
+  main {
+    --scene-top: var(--content-top);
+    --scene-bottom: calc(var(--bottom) + var(--dock) + 68px);
+  }
+}
+
+@media (--short) {
+  main {
+    --scene-top: 60px;
+    --scene-bottom: calc(var(--bottom) + var(--dock) + 2px);
+  }
+}
+
+@media (--short) and (max-width: 490px) {
+  main {
+    --scene-bottom: calc(var(--bottom) + var(--dock) + 64px);
+  }
 }
 
 /* The sky canvas fills the padding box. Its parent’s content box also

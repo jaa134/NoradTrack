@@ -6,6 +6,8 @@ export type Lens = "Ahead" | "Down" | "Chase";
 export type SpacecraftPose = { position: Vector3; orientation: Quaternion };
 export type Pose = { eye: Vector3; rotation: Quaternion; fov: number; spacecraft?: SpacecraftPose };
 
+export const globeFov = 42;
+
 const center = new Vector3(),
   north = new Vector3(0, 1, 0);
 
@@ -20,7 +22,7 @@ export function flightTilt(radius: number) {
 }
 
 export function globePose(eye: Vector3): Pose {
-  return { eye: eye.clone(), rotation: axes(eye, center, north), fov: 42 };
+  return { eye: eye.clone(), rotation: axes(eye, center, north), fov: globeFov };
 }
 
 export function orbitPose(pt: Sample, lens: Lens, yaw = 0, pitch = 0, elapsed = 0): Pose {

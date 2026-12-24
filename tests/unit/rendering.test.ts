@@ -13,7 +13,7 @@ import { globePose } from "../../app/rendering/camera";
 import { createViewpoint } from "../../app/rendering/viewpoint";
 import { mapMarkers } from "../../app/rendering/mapMarkers";
 import { skyBackdrop } from "../../app/rendering/skyBackdrop";
-import { narrowWidth, shortHeight } from "../../app/rendering/viewport";
+import { narrowWidth, noInsets, shortHeight } from "../../app/rendering/viewport";
 
 const station = parseCatalog(readFileSync("tests/fixtures/denver.csv", "utf8"))[0]!;
 const place = { lat: 39.75, lon: -105 };
@@ -23,8 +23,9 @@ beforeEach(() => {
   setActivePinia(createPinia());
 });
 
-function setupScene() {
+function setupScene(globeView: ReturnType<typeof useTracker>["globeView"] = null) {
   const s = useTracker();
+  s.globeView = globeView;
   s.selected = station.info.id;
   s.time = s.now = time;
   s.catalogue = [station.info];
@@ -114,6 +115,97 @@ describe("selected orbit", () => {
 });
 
 describe("camera handoff", () => {
+  it("frames Earth between floating controls and keeps manual zoom when they disappear", async () => {
+    const { navigation, camera, geoPosition, s } = setupScene();
+    const top = 64;
+    const bottom = 205;
+    navigation.resize(390, 664, { ...noInsets, top, bottom });
+
+    function projectedEarth() {
+      navigation.apply(globePose(geoPosition), performance.now() + 2000, false, false);
+      camera.updateMatrixWorld();
+      const center = new T.Vector3().project(camera);
+      return ((1 - center.y) * 664) / 2;
+    }
+
+    expect(projectedEarth()).toBeCloseTo((top + 664 - bottom) / 2);
+    const diameter = (664 * camera.projectionMatrix.elements[5]) / Math.sqrt(geoPosition.lengthSq() - 1);
+    expect(diameter).toBeCloseTo(390 * 0.77);
+
+    s.zoomToken++;
+    await nextTick();
+    const zoomed = geoPosition.length();
+    navigation.resize(390, 664);
+    expect(projectedEarth()).toBeCloseTo(332);
+    expect(geoPosition.length()).toBe(zoomed);
+    navigation.dispose();
+  });
+
+  it("restores the same direction but refits a portrait globe when reopened in landscape", () => {
+    const portrait = setupScene();
+    portrait.navigation.resize(390, 844);
+    portrait.navigation.focus();
+    portrait.navigation.dispose();
+    expect(portrait.s.globeView?.distance).toBeNull();
+
+    const landscape = setupScene(portrait.s.globeView);
+    expect(landscape.geoPosition.angleTo(portrait.geoPosition)).toBeCloseTo(0);
+    expect(landscape.geoPosition.length()).toBeLessThan(portrait.geoPosition.length());
+    landscape.navigation.dispose();
+  });
+
+  it("preserves a manual globe zoom across views and requests a filled map", async () => {
+    const { navigation, s, geoPosition } = setupScene();
+    navigation.resize(390, 844, { ...noInsets, top: 101, bottom: 231 });
+    s.zoomToken++;
+    await nextTick();
+    expect(s.mapView).toMatchObject({ allowMargins: false });
+    navigation.dispose();
+
+    const restored = setupScene(s.globeView);
+    expect(restored.geoPosition.distanceTo(geoPosition)).toBeCloseTo(0);
+    restored.navigation.dispose();
+  });
+
+  it("fits the globe against the remaining height on a short landscape screen", () => {
+    const { navigation, camera, geoPosition } = setupScene();
+    navigation.resize(390, 844, { ...noInsets, top: 101, bottom: 231 });
+    navigation.resize(844, 390, { ...noInsets, top: 60, bottom: 79 });
+    const diameter = (390 * camera.projectionMatrix.elements[5]) / Math.sqrt(geoPosition.lengthSq() - 1);
+    expect(diameter).toBeCloseTo((390 - 60 - 79) * 0.77);
+    navigation.dispose();
+  });
+
+  it("keeps Earth on the laptop screen center when the sidebar expands or collapses", () => {
+    const { navigation, camera, geoPosition } = setupScene();
+    const distance = geoPosition.length();
+    const insets = { top: 64, right: 90, bottom: 94, left: 260 };
+    navigation.resize(1366, 768, insets);
+    navigation.apply(globePose(geoPosition), performance.now(), false, false);
+    camera.updateMatrixWorld();
+
+    const center = new T.Vector3().project(camera);
+    expect(((center.x + 1) * 1366) / 2).toBeCloseTo(683);
+    expect(((1 - center.y) * 768) / 2).toBeCloseTo(384);
+    const scale = camera.zoom;
+    expect(geoPosition.length()).toBeCloseTo(distance);
+
+    navigation.resize(1366, 768, { ...insets, left: 90 });
+    expect(new T.Vector3().project(camera).x).toBeCloseTo(0);
+    expect(camera.zoom).toBeCloseTo(scale);
+    expect(geoPosition.length()).toBeCloseTo(distance);
+    navigation.dispose();
+  });
+
+  it("keeps the centered globe clear of the wider sidebar in a tall desktop window", () => {
+    const { navigation, camera, geoPosition } = setupScene();
+    const left = 258;
+    navigation.resize(1051, 1080, { top: 64, right: 88, bottom: 94, left });
+    const diameter = (1080 * camera.projectionMatrix.elements[5]) / Math.sqrt(geoPosition.lengthSq() - 1);
+    expect((1051 - diameter) / 2).toBeCloseTo(left);
+    navigation.dispose();
+  });
+
   it("frames the first fix with the entire Earth visible and leaves subsequent camera input alone", () => {
     const { s, navigation, geoPosition } = setupScene();
     const distance = geoPosition.length();
@@ -147,7 +239,7 @@ describe("camera handoff", () => {
     navigation.dispose();
     expect(controls.dispose).toHaveBeenCalledOnce();
     expect(controls.removeEventListener).toHaveBeenCalledWith("change", controls.addEventListener.mock.calls[0]![1]);
-    expect(s.globeEye).toEqual(geoPosition.toArray());
+    expect(s.globeView?.direction).toEqual(geoPosition.clone().normalize().toArray());
   });
 
   it.each([1.03, 1.07, 2, 4.17, 6.61, 10, 20])(
@@ -181,7 +273,7 @@ describe("camera handoff", () => {
     camera.position.set(0, 0, -4);
     controls.addEventListener.mock.calls[0]![1]();
     expect(interact).toHaveBeenCalledOnce();
-    expect(s.mapCenter?.lon).toBeCloseTo(90);
+    expect(s.mapView).toMatchObject({ center: { lon: expect.closeTo(90) } });
 
     s.zoomToken++;
     await nextTick();
@@ -201,8 +293,7 @@ describe("camera handoff", () => {
 
     s.homeToken++;
     await nextTick();
-    expect(s.mapCenter).toBeNull();
-    expect(s.mapZoom).toBeNull();
+    expect(s.mapView).toBeNull();
 
     navigation.dispose();
     const after = geoPosition.length();

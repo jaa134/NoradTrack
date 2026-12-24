@@ -43,6 +43,7 @@ export function canvasGlobe(canvas: HTMLCanvasElement, tracker: ReturnType<typeo
 
     camera.updateMatrixWorld();
     const eye = camera.position;
+    const { 5: scaleY, 8: offsetX, 9: offsetY } = camera.projectionMatrix.elements;
 
     const stamp = [
       w,
@@ -53,7 +54,9 @@ export function canvasGlobe(canvas: HTMLCanvasElement, tracker: ReturnType<typeo
       tracker.showSun,
       !!night,
       !!clouds,
-      camera.fov,
+      scaleY,
+      offsetX,
+      offsetY,
       Math.floor(tracker.time / 60000),
     ].join("|");
 
@@ -69,8 +72,13 @@ export function canvasGlobe(canvas: HTMLCanvasElement, tracker: ReturnType<typeo
       const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
       const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
       const front = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-      const focal = H / (2 * Math.tan((camera.fov * Math.PI) / 360)),
-        B = eye.lengthSq() - 1;
+      const focal = (H * scaleY) / 2;
+      const B = eye.lengthSq() - 1;
+
+      // Cast rays through pixel centers. Half a source pixel is visible
+      // when the software renderer scales this bitmap up to the window.
+      const centerX = (W * (1 - offsetX)) / 2 - 0.5;
+      const centerY = (H * (1 + offsetY)) / 2 - 0.5;
 
       const opacity = (tracker.mode === "Ride" ? 0.94 : 0.4) / 255;
       const atlas = tracker.style === "Atlas",
@@ -78,8 +86,8 @@ export function canvasGlobe(canvas: HTMLCanvasElement, tracker: ReturnType<typeo
 
       for (let j = 0, k = 0; j < H; j++)
         for (let i = 0; i < W; i++, k += 4) {
-          const x = (i - W / 2) / focal,
-            y = (H / 2 - j) / focal;
+          const x = (i - centerX) / focal,
+            y = (centerY - j) / focal;
           const dx = front.x + x * right.x + y * up.x,
             dy = front.y + x * right.y + y * up.y,
             dz = front.z + x * right.z + y * up.z;

@@ -117,7 +117,7 @@ nav button {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  top: 8px;
+  top: var(--map-options-top, var(--scene-top));
 }
 
 .map-options,
@@ -235,7 +235,7 @@ nav button {
 
 .ticks.week {
   display: grid;
-  grid-template-columns: 1fr 3fr 2fr 2fr 30px;
+  grid-template-columns: minmax(28px, 1fr) 3fr 2fr 2fr 30px;
   text-align: left;
 }
 
@@ -245,6 +245,33 @@ nav button {
 
 .ticks.week span:last-child {
   text-align: right;
+}
+
+/* The time zone, playback controls and phone cutout all affect track width. */
+.scrub:not(.pass-range) {
+  container: timeline / inline-size;
+}
+
+@container timeline (max-width: 164px) {
+  .ticks.week {
+    display: flex;
+  }
+
+  .ticks.week span:first-child,
+  .ticks span:nth-child(even) {
+    display: none;
+  }
+}
+
+@container timeline (max-width: 100px) {
+  .ticks:not(.week) {
+    justify-content: center;
+  }
+
+  .ticks:not(.week) span,
+  .ticks.week span:not(:last-child) {
+    display: none;
+  }
 }
 
 /* Keep notices clear of the basemap and radar filters. */
@@ -259,17 +286,21 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
 }
 
 @media (--short) and (min-width: 491px) {
-  /* Use the space beside the controls so the notice clears the chart and sighting card. */
-  main:is([data-mode="Sky"], [data-mode="Ride"], [data-mode="Radar"]) .indicators {
+  /* Leave the center clear for the selected satellite on landscape phones. */
+  main:is([data-mode="Sky"], [data-mode="Ride"], [data-mode="Radar"], [data-mode="Map"]) .indicators {
     top: 60px;
     left: var(--pad);
     max-width: calc(50% - var(--pad) - 156px);
     transform: none;
   }
 
-  main:is([data-mode="Sky"], [data-mode="Ride"], [data-mode="Radar"]) .indicators > * {
+  main:is([data-mode="Sky"], [data-mode="Ride"], [data-mode="Radar"], [data-mode="Map"]) .indicators > * {
     font-size: var(--text-small);
     padding: 4px 8px;
+  }
+
+  main[data-mode="Map"] .indicators {
+    max-width: calc(50% - var(--pad) - 116px);
   }
 
   main[data-mode="Radar"] .indicators {
@@ -402,28 +433,8 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
     visibility: hidden;
   }
 
-  .visual {
-    inset: 64px 0 calc(var(--dock) + var(--bottom));
-  }
-
   .summary {
     max-width: 356px;
-  }
-
-  main[data-mode="Map"] .visual {
-    inset: 74px 0 calc(var(--dock) + var(--bottom) + 6px);
-  }
-
-  main[data-mode="Map"]:not(.collapsed) .visual {
-    left: 250px;
-  }
-
-  main[data-mode="Map"].collapsed .visual {
-    left: 80px;
-  }
-
-  main[data-mode="Map"].clean .visual {
-    inset: 0;
   }
 
   main[data-mode="Map"] .summary {
@@ -476,10 +487,6 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
 
   .actions:not(:hover) :is(span, b, kbd, small) {
     display: none;
-  }
-
-  main[data-mode="Map"]:not(.collapsed) .visual {
-    left: 80px;
   }
 }
 
@@ -550,11 +557,6 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
     height: 44px;
   }
 
-  .visual,
-  main[data-mode="Map"] .visual {
-    inset: calc(max(10px, env(safe-area-inset-top)) + 98px) 0 calc(var(--bottom) + var(--dock) + 68px);
-  }
-
   .summary {
     max-width: calc(100% - 78px);
   }
@@ -595,10 +597,6 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
   .clean .immersive,
   .finder-bottom {
     bottom: var(--safe);
-  }
-
-  .clean .visual {
-    inset: 0 !important;
   }
 
   footer.glass {
@@ -650,10 +648,6 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
   .map-options button {
     min-height: 40px;
   }
-
-  .map-options {
-    top: 0;
-  }
 }
 
 @media (max-width: 366px) {
@@ -696,10 +690,6 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
 
   .search span {
     display: none;
-  }
-
-  .map-options {
-    top: 0;
   }
 
   .actions .chip span {

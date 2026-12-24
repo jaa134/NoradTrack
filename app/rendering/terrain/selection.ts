@@ -58,11 +58,11 @@ function selectTiles(camera: T.PerspectiveCamera, view: TileView): TileSelection
 export function createTileSelector() {
   const position = new T.Vector3();
   const rotation = new T.Quaternion();
-  let previous: (TileView & { aspect: number; fov: number; zoom: number }) | undefined;
+  const projection = new T.Matrix4();
+  let previous: TileView | undefined;
   let selection = noTiles;
 
   return (camera: T.PerspectiveCamera, view: TileView) => {
-    const { aspect, fov, zoom } = camera;
     const { budget, viewportHeight, singleGrid } = view;
 
     if (
@@ -70,16 +70,15 @@ export function createTileSelector() {
       previous.budget === budget &&
       previous.viewportHeight === viewportHeight &&
       previous.singleGrid === singleGrid &&
-      previous.aspect === aspect &&
-      previous.fov === fov &&
-      previous.zoom === zoom &&
+      projection.equals(camera.projectionMatrix) &&
       position.equals(camera.position) &&
       rotation.equals(camera.quaternion)
     ) {
       return selection;
     }
 
-    previous = { budget, viewportHeight, singleGrid, aspect, fov, zoom };
+    previous = { budget, viewportHeight, singleGrid };
+    projection.copy(camera.projectionMatrix);
     position.copy(camera.position);
     rotation.copy(camera.quaternion);
     selection = selectTiles(camera, view);

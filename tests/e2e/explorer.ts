@@ -46,7 +46,7 @@ export const test = base.extend({
   },
 });
 
-export function pausedOrbit(id: number, view: "Ride" | "Globe" = "Ride") {
+export function pausedOrbit(id: number, view: "Ride" | "Globe" | "Map" = "Ride") {
   return `?view=${view}&sat=${id}&at=2026-12-20T05:40:40.000Z`;
 }
 

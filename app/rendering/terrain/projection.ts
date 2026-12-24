@@ -20,8 +20,12 @@ export function centerFirstSamples(steps: number) {
 export function projectSurface(camera: T.PerspectiveCamera, viewportHeight: number, singleGrid: boolean) {
   const eye = camera.position;
   const eyeRadiusSquared = eye.lengthSq();
-  const halfHeight = Math.tan(T.MathUtils.degToRad(camera.getEffectiveFOV() / 2));
-  const halfWidth = halfHeight * camera.aspect;
+
+  // Unproject around the same optical center Three uses for the globe.
+  const { 0: scaleX, 5: scaleY, 8: offsetX, 9: offsetY } = camera.projectionMatrix.elements;
+  const halfWidth = 1 / scaleX;
+  const halfHeight = 1 / scaleY;
+
   const mosaicWidth = tileGrid.columns * tileGrid.tileSize;
   const texelsPerUnit = (halfHeight * mosaicWidth) / (Math.PI * viewportHeight);
   const centerDensity = (Math.sqrt(eyeRadiusSquared) - 1) * texelsPerUnit;
@@ -32,7 +36,7 @@ export function projectSurface(camera: T.PerspectiveCamera, viewportHeight: numb
 
   function probe(screenX: number, screenY: number, span = 1) {
     ray
-      .set(screenX * halfWidth, screenY * halfHeight, -1)
+      .set((screenX + offsetX) * halfWidth, (screenY + offsetY) * halfHeight, -1)
       .normalize()
       .applyQuaternion(camera.quaternion);
 

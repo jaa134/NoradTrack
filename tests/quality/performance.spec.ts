@@ -170,8 +170,10 @@ test("Globe and Ride repaint the canvas in the same frame as every resize", asyn
   });
 
   await tap("Ride");
-  await expect.poll(height).toBe(640);
+  await page.setViewportSize({ width: 960, height: 720 });
+  await expect.poll(height).toBe(720);
   await tap("Globe");
+  await page.setViewportSize({ width: 960, height: 640 });
   await expect.poll(height).toBe(globeHeight);
 
   const counts = await monitor.jsonValue();

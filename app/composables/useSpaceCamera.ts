@@ -1,9 +1,11 @@
 import { watch } from "vue";
 import * as T from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { moveCamera, type Pose } from "../rendering/camera";
+import { globeFov, moveCamera, type Pose } from "../rendering/camera";
 import { heights } from "../rendering/space";
-import { R, sunAt } from "../lib/orbit";
+import { globeFraming, homeDiameterRatio, mapViewFromGlobe } from "../rendering/framing";
+import { noInsets } from "../rendering/viewport";
+import { R, rad, sunAt } from "../lib/orbit";
 import type { useTracker } from "../stores/tracker";
 
 type Options = {
@@ -15,6 +17,8 @@ type Options = {
   upgrade: () => void;
   interact: () => void;
 };
+
+const halfFovTangent = Math.tan((globeFov * rad) / 2);
 
 // Chase draws the spacecraft with a separate camera. The Earth camera needs
 // enough depth precision to keep clouds above the terrain, even at GPS altitude.
@@ -33,7 +37,7 @@ export function useSpaceCamera(
   let width = 0;
 
   // Only frame the first fix. A restored view or user interaction takes precedence.
-  let opening = !s.globeEye && s.mode === "Globe";
+  let opening = !s.globeView && s.mode === "Globe";
   let tourStart = 0,
     slideTimer = 0;
 
@@ -55,30 +59,24 @@ export function useSpaceCamera(
     request();
   }
 
+  function homeDistance() {
+    const angularRadius = Math.atan(Math.min(1, camera.aspect) * halfFovTangent * homeDiameterRatio);
+    const radius = s.group === "gps" ? 4.3 : 1;
+    return radius / Math.sin(angularRadius);
+  }
+
+  function isFitted() {
+    return Math.abs(geoPosition.length() - homeDistance()) < 1e-6;
+  }
+
   function home() {
-    const angle = Math.min(1, camera.aspect) * Math.tan((21 * Math.PI) / 180) * 0.77;
-    const distance = (1 / Math.sin(Math.atan(angle))) * (s.group === "gps" ? 4.3 : 1);
-    geoPosition.setFromSphericalCoords(distance, 1.22, 1.1);
-    s.mapCenter = null;
-    s.mapZoom = null;
+    geoPosition.setFromSphericalCoords(homeDistance(), 1.22, 1.1);
+    s.mapView = null;
     if (!isRide) startMove(initial ? 0 : 720);
   }
 
   function rememberCenter() {
-    if (!initial) {
-      const vec = geoPosition.clone().normalize();
-
-      s.mapCenter = {
-        lat: (Math.asin(vec.y) * 180) / Math.PI,
-        lon: (Math.atan2(-vec.z, vec.x) * 180) / Math.PI,
-      };
-
-      s.mapZoom = T.MathUtils.clamp(
-        Math.log2((Math.max(1, width / 256) * 360) / 65 / Math.max(0.045, geoPosition.length() - 1)),
-        2.65,
-        8,
-      );
-    }
+    if (!initial) s.mapView = mapViewFromGlobe(geoPosition, width);
   }
 
   function manual() {
@@ -90,18 +88,22 @@ export function useSpaceCamera(
     request();
   }
 
-  function resize(newWidth: number, height: number) {
+  function resize(newWidth: number, height: number, insets = noInsets) {
+    const wasFitted = isFitted();
     width = newWidth;
-    camera.aspect = width / height;
-    camera.updateProjectionMatrix();
+
+    const { zoom, offsetY } = globeFraming(width, height, insets);
+    camera.zoom = zoom;
+    controls.rotateSpeed = 0.55 / zoom;
+    camera.setViewOffset(width, height, 0, offsetY, width, height);
 
     if (initial) {
-      if (s.globeEye) geoPosition.fromArray(s.globeEye);
+      if (s.globeView) geoPosition.fromArray(s.globeView.direction).setLength(s.globeView.distance ?? homeDistance());
       else home();
       camera.position.copy(geoPosition);
       controls.update();
       initial = false;
-    }
+    } else if (wasFitted) geoPosition.setLength(homeDistance());
 
     request();
   }
@@ -314,7 +316,11 @@ export function useSpaceCamera(
   ];
 
   function dispose() {
-    s.globeEye = geoPosition.toArray();
+    s.globeView = {
+      direction: geoPosition.clone().normalize().toArray(),
+      distance: isFitted() ? null : geoPosition.length(),
+    };
+
     controls.removeEventListener("change", manual);
     clearInterval(slideTimer);
     effects.forEach((stop) => stop());

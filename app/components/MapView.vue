@@ -1,17 +1,16 @@
 <script setup lang="ts">
   import Map from "ol/Map.js";
-  import type MapEvent from "ol/MapEvent.js";
   import View from "ol/View.js";
-  import { equals, type Extent } from "ol/extent.js";
   import { defaults } from "ol/interaction/defaults.js";
+  import { useMapCamera } from "../composables/useMapCamera";
   import { satelliteName } from "../lib/display";
-  import { normal } from "../lib/orbit";
   import { mapExtent, mapProjection } from "../rendering/basemap/grid";
   import { createBasemap, mapStyles } from "../rendering/basemap/layers";
   import { frameScheduler } from "../rendering/frameScheduler";
-  import { pinLabel, horizonLine, shadeMap } from "../rendering/mapLayers";
-  import { trailTint } from "../rendering/orbitSamples";
+  import { maxMapZoom } from "../rendering/framing";
+  import { horizonLine, pinLabel, shadeMap } from "../rendering/mapLayers";
   import { mapMarkers } from "../rendering/mapMarkers";
+  import { trailTint } from "../rendering/orbitSamples";
   import { narrowWidth } from "../rendering/viewport";
   import { useTracker } from "../stores/tracker";
 
@@ -32,24 +31,23 @@
       reducedMotion: reduced.matches,
     });
 
-    const view = new View({
-      projection: mapProjection,
-      center: [0, 0],
-      zoom: 1,
-      maxZoom: 8,
-      extent: mapExtent,
-      showFullExtent: true,
-      enableRotation: false,
-    });
-
     const map = new Map({
-      target: target.value,
+      target: target.value!,
       controls: [],
       interactions: defaults({ altShiftDragRotate: false, pinchRotate: false }),
       layers: basemap.layers,
       pixelRatio: s.power ? 1 : pixelRatio,
       maxTilesLoading: 2,
-      view,
+      view: new View({
+        projection: mapProjection,
+        center: [0, 0],
+        zoom: 1,
+        maxZoom: maxMapZoom,
+        extent: mapExtent,
+        smoothExtentConstraint: false,
+        showFullExtent: true,
+        enableRotation: false,
+      }),
     });
 
     const el = canvas.value!;
@@ -57,18 +55,8 @@
     const { paint, hits, clusterTargets } = mapMarkers(ctx, s);
     const shade = shadeMap();
 
-    const duration = (n: number) => (reduced.matches ? 0 : n);
-    let wasMoved = false;
-    let pendingFocus = false;
-
-    const touched = () => {
-      pendingFocus = false;
-      wasMoved = true;
-    };
-
-    map.on("pointerdrag", touched);
-    target.value!.addEventListener("wheel", touched);
-    target.value!.addEventListener("touchmove", touched);
+    const { request: schedule, dispose } = frameScheduler(draw);
+    const camera = useMapCamera(s, { map, reduced, request: schedule });
 
     // Animate only the small path markers between worker frames.
     const motion = runners.value!,
@@ -132,7 +120,7 @@
 
       const origin = el.getBoundingClientRect();
       const reserved = Array.from(
-        document.querySelectorAll<HTMLElement>(".map-options, .tools, .immersive, .actions, .summary"),
+        document.querySelectorAll<HTMLElement>(".map-options, .tools, .immersive, .actions, .summary, .indicators"),
       )
         .filter((n) => n.offsetWidth && getComputedStyle(n).visibility !== "hidden")
         .map((n) => {
@@ -144,6 +132,12 @@
             bottom: r.bottom - origin.top,
           };
         });
+
+      // Keep the geography visible behind the toolbar and timeline without
+      // placing names or interactive clusters under their buttons.
+      const { insets } = camera;
+      if (insets.top) reserved.push({ left: 0, right: w, top: 0, bottom: insets.top });
+      if (insets.bottom) reserved.push({ left: 0, right: w, top: h - insets.bottom, bottom: h });
 
       const pins = [
         { point: s.detail, name: satelliteName(s.selected, s.selectedInfo?.name), color: "#78ffe2" },
@@ -243,32 +237,6 @@
       }
     }
 
-    const fit = () => {
-      pendingFocus = false;
-      view.fit(mapExtent, { padding: [12, 12, 12, 12] });
-      s.mapZoom = null;
-      wasMoved = true;
-    };
-
-    const { request: schedule, dispose } = frameScheduler(draw);
-    let lastExtent: Extent | undefined;
-    let lastResolution: number | undefined;
-
-    // Tile arrivals and fades render the basemap without moving any markers.
-    // The store watchers below still redraw changes to the satellites and UI.
-    function onMapRender({ frameState }: MapEvent) {
-      if (!frameState?.extent) return;
-
-      const { extent, viewState } = frameState;
-      if (lastExtent && equals(lastExtent, extent) && lastResolution === viewState.resolution) return;
-
-      lastExtent = extent;
-      lastResolution = viewState.resolution;
-      schedule();
-    }
-
-    map.on("postrender", onMapRender);
-
     map.on("singleclick", (e) => {
       const [lon, lat] = e.coordinate;
 
@@ -277,15 +245,13 @@
         return;
       }
 
-      if (
-        s.detail &&
-        Math.hypot(
-          e.pixel[0]! - map.getPixelFromCoordinate([s.detail.lon, s.detail.lat])[0]!,
-          e.pixel[1]! - map.getPixelFromCoordinate([s.detail.lon, s.detail.lat])[1]!,
-        ) < 15
-      ) {
-        s.panel = "Details";
-        return;
+      if (s.detail) {
+        const [x, y] = map.getPixelFromCoordinate([s.detail.lon, s.detail.lat]);
+
+        if (Math.hypot(e.pixel[0]! - x!, e.pixel[1]! - y!) < 15) {
+          s.panel = "Details";
+          return;
+        }
       }
 
       let distance = (e.originalEvent as PointerEvent).pointerType === "touch" ? 24 : 19,
@@ -301,31 +267,12 @@
       }
 
       if (best <= -2) {
-        touched();
-
-        view.animate({
-          center: clusterTargets.get(best) ?? e.coordinate,
-          zoom: Math.min(8, (view.getZoom() ?? 1) + 1.65),
-          duration: duration(380),
-        });
+        camera.zoomToCluster(clusterTargets.get(best) ?? e.coordinate);
       } else if (best >= 0) {
         s.select(s.catalogue[best]!.id, false);
         s.panel = "Details";
       } else s.panel = null;
     });
-
-    function focus() {
-      const pt = s.detail;
-      if (!pt || !pendingFocus) return;
-      touched();
-      view.cancelAnimations();
-
-      view.animate({
-        center: [pt.lon, pt.lat],
-        zoom: Math.max(view.getZoom() ?? 0, 2),
-        duration: duration(420),
-      });
-    }
 
     const effects = [
       watch(
@@ -363,53 +310,11 @@
         schedule,
         { flush: "post" },
       ),
-
-      watch(
-        () => s.zoomToken,
-        (v, old) => {
-          touched();
-          view.animate({ zoom: (view.getZoom() ?? 0) + (v > old ? 1 : -1), duration: duration(200) });
-        },
-      ),
-
-      watch(() => s.homeToken, fit),
-      watch(
-        () => s.focusToken,
-        () => {
-          pendingFocus = true;
-          focus();
-        },
-      ),
-      watch(() => s.detail, focus),
     ];
 
-    if (s.mapCenter) {
-      view.setZoom(s.mapZoom ?? Math.max(2, Math.log2(Math.max(1, target.value!.clientWidth / 256)) + 1));
-      view.setCenter([s.mapCenter.lon, s.mapCenter.lat]);
-    } else if (target.value!.clientWidth < target.value!.clientHeight * 1.45) {
-      view.setResolution(180 / target.value!.clientHeight);
-      const point = (s.picking ? null : s.detail) ?? s.place;
-      view.setCenter([point?.lon ?? -27, point?.lat ?? 20]);
-      pendingFocus = !!(s.selected && !s.picking && !s.detail);
-      wasMoved = true;
-    } else {
-      fit();
-      wasMoved = false;
-    }
-
     cleanup = () => {
-      if (wasMoved || s.mapCenter) {
-        const [lon = 0, lat = 0] = view.getCenter() ?? [];
-        s.mapCenter = { lat, lon };
-        s.mapZoom = view.getZoom() ?? 2;
-        const distance = Math.max(1.045, 1 + ((map.getSize()?.[0] ?? 660) * (view.getResolution() ?? 0.01)) / 65);
-        s.globeEye = normal({ lat, lon }).map((n) => n * Math.min(5, distance)) as [number, number, number];
-      }
-
-      target.value?.removeEventListener("wheel", touched);
-      target.value?.removeEventListener("touchmove", touched);
-      effects.forEach((fn) => fn());
-      map.un("postrender", onMapRender);
+      camera.dispose();
+      effects.forEach((stop) => stop());
       dispose();
       map.setTarget(undefined);
       map.dispose();

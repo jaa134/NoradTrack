@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { controls, offline, openTracker, test } from "./explorer";
+import { controls, offline, openTracker, pausedOrbit, test } from "./explorer";
 
 test.skip(offline, "Address bar updates require the hosted site");
 
@@ -132,5 +132,36 @@ test.describe("narrow timeline", () => {
     const bounds = (await clock.boundingBox())!;
     const play = (await controls(page).button("Play").boundingBox())!;
     expect(bounds.x + bounds.width).toBeLessThan(play.x);
+  });
+
+  test("the day and week scales leave space for Now in landscape", async ({ page }) => {
+    await page.setViewportSize({ width: 491, height: 320 });
+    await openTracker(page, pausedOrbit(25544, "Map"));
+    const { reachable, tap } = controls(page);
+
+    async function checkLabels() {
+      await reachable(".scrub .ticks button");
+      const labels = await page.locator(".scrub .ticks > :visible").evaluateAll((elements) =>
+        elements.map((el) => {
+          // Text can overflow a flex item even when the boxes do not overlap.
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const { left, right } = range.getBoundingClientRect();
+          return { left, right };
+        }),
+      );
+
+      for (let i = 1; i < labels.length; i++) {
+        expect(labels[i]!.left - labels[i - 1]!.right).toBeGreaterThanOrEqual(4);
+      }
+    }
+
+    for (const width of [491, 520, 568, 667]) {
+      await page.setViewportSize({ width, height: 320 });
+      await checkLabels();
+      await tap("Expand timeline");
+      await checkLabels();
+      await page.keyboard.press("Escape");
+    }
   });
 });

@@ -627,11 +627,6 @@ dd {
     font-size: var(--text-label);
   }
 
-  .visual,
-  [data-mode="Map"] .visual {
-    inset: 160px 0 calc(var(--bottom) + var(--dock) + 70px);
-  }
-
   .indicators {
     top: 174px;
     z-index: 2;
@@ -839,11 +834,6 @@ dd {
     min-height: 40px;
   }
 
-  .visual,
-  [data-mode="Map"] .visual {
-    inset: 60px 0 calc(var(--bottom) + var(--dock) + 2px);
-  }
-
   .summary,
   .immersive {
     bottom: calc(var(--bottom) + var(--dock) + 7px);
@@ -939,11 +929,6 @@ dd {
     left: 10px;
     right: 10px;
     width: auto;
-  }
-
-  .visual,
-  main[data-mode="Map"]:not(.clean) .visual {
-    bottom: calc(var(--bottom) + var(--dock) + 64px);
   }
 }
 

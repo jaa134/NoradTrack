@@ -14,6 +14,7 @@ import {
   tileSpans,
 } from "../../app/rendering/terrain/grid";
 import { createTileLayers } from "../../app/rendering/terrain/layers";
+import { projectSurface } from "../../app/rendering/terrain/projection";
 import { createTileSelector } from "../../app/rendering/terrain/selection";
 import { textureURL, tileURL } from "../../app/rendering/texturePaths";
 
@@ -85,12 +86,26 @@ describe("Terrain selection", () => {
     expect(selectTiles(camera, { ...view })).toBe(initial);
   });
 
+  it("tracks both axes when floating controls change without a resize", () => {
+    const camera = globeCamera(-93, 29, 1.18, 390 / 844);
+    const view = { singleGrid: true, budget: 9, viewportHeight: 844 };
+    const centered = selectTiles(camera, view);
+    camera.setViewOffset(390, 844, -40, 70, 390, 844);
+
+    const { probe } = projectSurface(camera, 844, true);
+    const hit = probe((2 * 40) / 390, (2 * 70) / 844);
+    expect(hit?.latitude).toBeCloseTo(29);
+    expect(hit?.longitude).toBeCloseTo(-93);
+    expect(selectTiles(camera, view)).not.toBe(centered);
+  });
+
   it.each([{ aspect: 0.5 }, { fov: 50 }, { zoom: 1.4 }])("detects a change in projection to %o", (change) => {
     const camera = globeCamera(-93, 29, 1.306);
     const view = { singleGrid: true, budget: 9, viewportHeight: 878 };
     const initial = selectTiles(camera, view);
 
     Object.assign(camera, change);
+    camera.updateProjectionMatrix();
     expect(selectTiles(camera, view)).not.toBe(initial);
   });
 

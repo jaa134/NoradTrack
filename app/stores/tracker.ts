@@ -4,6 +4,7 @@ import { preferenceState } from "../tracking/preferences";
 import { playback } from "../tracking/playback";
 import { catalogFeed } from "../tracking/catalog";
 import type { Lens } from "../rendering/camera";
+import type { GlobeViewState, MapViewState } from "../rendering/framing";
 import { defineStore } from "pinia";
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { includes, type Frame, type Group, type ObjectInfo, type Pass, type Place, type Sample } from "../lib/orbit";
@@ -12,7 +13,9 @@ export type Mode = "Radar" | "Globe" | "Map" | "Ride" | "Sky";
 export type Panel = "Explore" | "Passes" | "Layers" | "Location" | "Details" | "Search" | "About" | null;
 
 export const useTracker = defineStore("tracker", () => {
-  const globeEye = shallowRef<[number, number, number] | null>(null);
+  const globeView = shallowRef<GlobeViewState | null>(null);
+  const mapView = shallowRef<MapViewState | null>(null);
+
   const lens = ref<Lens>("Chase");
   const polarFocus = ref(false);
   const webgl = ref(true),
@@ -52,9 +55,6 @@ export const useTracker = defineStore("tracker", () => {
 
   let pickOrigin: Mode | null = null;
   let fromPlanner = false;
-
-  const mapCenter = ref<Place | null>(null),
-    mapZoom = ref<number | null>(null);
 
   const layers = ref({
     base: "Dark" as "Dark" | "Light" | "Satellite",
@@ -321,8 +321,6 @@ export const useTracker = defineStore("tracker", () => {
     haptics,
 
     layers,
-    mapCenter,
-    mapZoom,
 
     planner,
     radarFilter,
@@ -333,7 +331,8 @@ export const useTracker = defineStore("tracker", () => {
     pickLocation,
     cancelPick,
     companions,
-    globeEye,
+    globeView,
+    mapView,
     lens,
 
     skyChart,

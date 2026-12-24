@@ -33,7 +33,8 @@ export function mapMarkers(ctx: CanvasRenderingContext2D, s: ReturnType<typeof u
     if (s.detail) {
       const px = x(s.detail.lon),
         py = y(s.detail.lat);
-      s.focusHint = px < 8 || px > w - 8 || py < 8 || py > h - 8 ? "Out of view" : "";
+      // A pin on the date line can still be visible with part of its ring clipped.
+      s.focusHint = px < 0 || px > w || py < 0 || py > h ? "Out of view" : "";
       blocks.push({ x: px, y: py, r: 28 });
     } else s.focusHint = "";
     if (s.place) blocks.push({ x: x(s.place.lon), y: y(s.place.lat), r: 22 });

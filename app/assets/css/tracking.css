@@ -650,15 +650,8 @@ main[data-mode="Map"] .summary.away .quick {
   }
 
   .indicators,
-  main:not(.clean) .visual,
-  main[data-mode="Map"]:not(.clean) .visual,
   main[data-mode="Radar"]:not(.clean) .visual {
     top: var(--content-top);
-  }
-
-  main[data-mode="Sky"] .visual,
-  main[data-mode="Ride"] .visual {
-    top: 0;
   }
 
   .ride-controls,
