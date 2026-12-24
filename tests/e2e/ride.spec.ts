@@ -92,12 +92,24 @@ async function dragChaseCamera(page: Page) {
   const client = await page.context().newCDPSession(page);
 
   try {
-    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-    await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + 105, y: y + 55 }] });
+    // Chromium can consume the next tap after a fling. Use timestamps in
+    // seconds to model a 150 ms drag followed by 100 ms at rest.
+    const releaseTime = Date.now() / 1000;
 
-    // Wait for the drag to register before lifting the finger.
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+      timestamp: releaseTime - 0.25,
+    });
+
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: x + 105, y: y + 55 }],
+      timestamp: releaseTime - 0.1,
+    });
+
     await expect(button("Recenter camera")).toBeVisible();
-    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: releaseTime });
   } finally {
     await client.detach();
   }
