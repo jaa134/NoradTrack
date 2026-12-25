@@ -11,6 +11,8 @@ const MIN_RECORDS = 1000;
 const MIN_RETAINED = 0.90;
 const MAX_ROLLBACK_MS = 6 * 3600 * 1000;
 const REFRESH_INTERVAL = 2 * 3600;
+const GP_DIRECTORY_URL = 'https://celestrak.org/NORAD/elements/jsonDir.php';
+const ACTIVE_CSV_URL = 'https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=csv';
 const ORBIT_FIELDS = [
     'MEAN_MOTION', 'INCLINATION', 'ECCENTRICITY', 'RA_OF_ASC_NODE', 'ARG_OF_PERICENTER',
     'MEAN_ANOMALY', 'BSTAR', 'MEAN_MOTION_DOT', 'MEAN_MOTION_DDOT',
@@ -84,10 +86,10 @@ function publishFile(string $target, string $contents, int $mode): void
     }
 }
 
-function downloadCatalog(): array
+function fetchCelesTrak(string $url): array
 {
     if (!function_exists('curl_init')) throw new RuntimeException('Enable PHP cURL for the scheduled job.');
-    $client = curl_init('https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=csv');
+    $client = curl_init($url);
     curl_setopt_array($client, [
         CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_TIMEOUT => 60,
         CURLOPT_FOLLOWLOCATION => false, CURLOPT_RETURNTRANSFER => true,
@@ -95,6 +97,43 @@ function downloadCatalog(): array
     ]);
     $body = curl_exec($client);
     return [curl_getinfo($client, CURLINFO_RESPONSE_CODE), $body, curl_error($client)];
+}
+
+function requestCatalogData(callable $download, string $url, string $hold, int $now): string
+{
+    [$status, $body, $error] = $download($url);
+    if ($status !== 0 && $status !== 200) {
+        $source = $url === GP_DIRECTORY_URL ? 'GP directory' : 'active CSV';
+        $failure = gmdate('c', $now) . " CelesTrak HTTP $status ($source)";
+
+        // Keep the provider's explanation private and bounded, even for HTML error pages.
+        $message = is_string($body) && $body !== '' ? $body : $error;
+        $text = strip_tags(html_entity_decode(substr($message, 0, 8192), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $reason = trim(preg_replace('/[\x00-\x20\x7f]+/', ' ', $text));
+        publishFile($hold, $failure . "\n" . substr($reason, 0, 800) . "\n", 0600);
+        throw new RuntimeException($failure . '. Review catalog-review.txt before resuming.');
+    }
+    if ($status !== 200 || !is_string($body)) {
+        throw new RuntimeException('Incomplete transfer. Will retry the update check in two hours. ' . $error);
+    }
+    return $body;
+}
+
+function gpUpdatedAt(string $json): int
+{
+    $entries = json_decode($json, true);
+    if (!is_array($entries)) throw new RuntimeException('Cannot read GP update time from the directory.');
+
+    foreach ($entries as $entry) {
+        if (($entry['FILE_NAME'] ?? '') !== 'gp-data.csv') continue;
+        $stamp = $entry['FILE_MTIME'] ?? null;
+        if (!is_string($stamp) || !preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC$/D', $stamp)) break;
+
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s T', $stamp);
+        if ($date && $date->format('Y-m-d H:i:s T') === $stamp) return $date->getTimestamp();
+        break;
+    }
+    throw new RuntimeException('Missing or invalid CelesTrak GP update time.');
 }
 
 // A Git deployment can replace the public CSV with the build's older seed.
@@ -128,27 +167,36 @@ function refreshCatalog(string $directory, string $private, int $now, callable $
     $target = $directory . '/active.csv';
     $saved = $private . '/catalog-latest.csv';
     $hold = $private . '/catalog-review.txt';
+    $versionFile = $private . '/catalog-gp.time';
     $lock = fopen($private . '/catalog-refresh.time', 'c+');
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) throw new RuntimeException('Could not lock catalog refresh.');
     try {
         recoverCatalog($target, $saved);
         if (is_file($hold)) throw new RuntimeException('Review catalog-review.txt before resuming.');
-        if ($now - (int) trim(stream_get_contents($lock)) < REFRESH_INTERVAL) return 'Refresh not due.';
+        $lastCheck = (int) trim(stream_get_contents($lock));
+        if ($now - $lastCheck < REFRESH_INTERVAL) return 'Refresh not due.';
         $previous = is_file($target) ? inspectCatalog((string) file_get_contents($target)) : null;
+
+        // Older installations recorded only the time of their last CSV request.
+        if (!is_file($versionFile)) publishFile($versionFile, (string) $lastCheck, 0600);
+        $lastVersion = trim((string) file_get_contents($versionFile));
+        if (!ctype_digit($lastVersion)) throw new RuntimeException('Invalid catalog-gp.time.');
+
         // Persist the attempt before sending the request, even when the connection fails.
         if (!rewind($lock) || !ftruncate($lock, 0) || fwrite($lock, (string) $now) !== strlen((string) $now) || !fflush($lock)) {
             throw new RuntimeException('Could not record catalog attempt.');
         }
-        [$status, $body, $error] = $download();
-        if ($status !== 0 && $status !== 200) {
-            $failure = gmdate('c', $now) . ' CelesTrak HTTP ' . $status . ' ' . $error;
-            publishFile($hold, $failure, 0600);
-            throw new RuntimeException($failure);
-        }
-        if ($status !== 200 || !is_string($body)) {
-            throw new RuntimeException('Incomplete transfer. Will retry at the next scheduled refresh. ' . $error);
-        }
+
+        $listing = requestCatalogData($download, GP_DIRECTORY_URL, $hold, $now);
+        $version = gpUpdatedAt($listing);
+        if ($version > $now) throw new RuntimeException('CelesTrak GP update time is in the future.');
+        if ($version <= (int) $lastVersion) return 'No new CelesTrak GP data.';
+
+        // A second request for the same release can trigger a 403, even after two hours.
+        publishFile($versionFile, (string) $version, 0600);
+        $body = requestCatalogData($download, ACTIVE_CSV_URL, $hold, $now);
         $stamp = inspectCatalog($body, $previous);
+
         publishFile($saved, $body, 0600);
         publishFile($target, $body, 0644);
         $success = ['updatedAt' => gmdate('c', $now)] + $stamp;
@@ -165,7 +213,7 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
         if (!$directory || !is_dir($directory) || !is_writable($directory)) {
             throw new RuntimeException('Expected a writable data directory as the first argument.');
         }
-        echo refreshCatalog($directory, __DIR__, time(), 'downloadCatalog') . PHP_EOL;
+        echo refreshCatalog($directory, __DIR__, time(), 'fetchCelesTrak') . PHP_EOL;
     } catch (Throwable $error) {
         // Keep errors visible in cron dashboards that only show standard output.
         echo 'Catalog update failed. ' . $error->getMessage() . PHP_EOL;

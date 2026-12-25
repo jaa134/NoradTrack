@@ -93,26 +93,35 @@ The optional NASA daily cloud layer is separate from the orbital catalog. It use
 
 Install the current [updater](update-catalog.php) in a writable private directory outside both websites. Use a supported PHP CLI version with cURL and ctype. Check the command-line version separately from the website’s PHP settings. [Hostinger supports version-specific PHP commands](https://www.hostinger.com/ca/tutorials/how-to-check-your-php-version/). For example, run `/opt/alt/php84/usr/bin/php -v` in the terminal to verify PHP 8.4 is installed. Use the same executable in your custom cron command. Pass the absolute path to the subdomain’s writable `data` directory as its first argument.
 
-If you already have a validated catalog, save a copy beside the updater as `catalog-latest.csv` before switching to Git. In hPanel, use a single cron job every five minutes to check for an overwritten or missing CSV. A local restore uses the private copy and can take up to one cron interval after a deployment. The updater still contacts CelesTrak at most once every two hours. Adjust the example paths to match the account and actual website root.
+If you already have a validated catalog, save a copy beside the updater as `catalog-latest.csv` before switching to Git. In hPanel, use a single cron job every five minutes to check for an overwritten or missing CSV. A local restore uses the private copy and can take up to one cron interval after a deployment. Adjust the example paths to match the account and actual website root.
 
 ```sh
 /opt/alt/php84/usr/bin/php /home/ACCOUNT/domains/jacob-alspaw.com/update-catalog.php /home/ACCOUNT/domains/jacob-alspaw.com/public_html/noradtrack/data
 ```
 
-The job requests a compressed CSV and checks the header, required numeric fields, unique positive identifiers, UTC dates and orbital ranges. It requires at least 1,000 records. A replacement must retain at least 90% of the previous count and its median orbit epoch may move back at most six hours. Invalid updates leave the existing file in place. A successful update replaces the file by a same-directory rename.
+At most once every two hours the job checks the publication time in [CelesTrak’s GP directory](https://celestrak.org/NORAD/elements/jsonDir.php). It requests the compressed active CSV only when that time advances. Two hours can pass without a new release. [CelesTrak can reject a second download of the same release with HTTP 403](https://celestrak.org/NORAD/documentation/gp-data-formats.php).
 
-Keep these files private beside the script.
+The updater checks the header, required numeric fields, unique positive identifiers, UTC dates and orbital ranges. It requires at least 1,000 records. A replacement must retain at least 90% of the previous count and its median orbit epoch may move back at most six hours. Invalid updates leave the existing file in place. A successful update replaces the file by a same-directory rename.
 
-| File                   | Use                                                                                                                                                                                                        |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `catalog-latest.csv`   | Keeps the last validated public catalog outside the deployment folder so a Git release cannot erase the only copy.                                                                                         |
-| `catalog-refresh.time` | Records the last attempt before downloading. The lock prevents overlapping jobs and the timestamp blocks attempts less than two hours apart.                                                               |
-| `catalog-success.json` | Records the successful run time in UTC, record count and median orbit epoch in Unix milliseconds. Failed attempts leave this record unchanged.                                                             |
-| `catalog-review.txt`   | Pauses the job after a non-200 HTTP response. Inspect the status, cron output and [CelesTrak usage policy](https://celestrak.org/usage-policy.php). Resolve the issue before removing this file to resume. |
+Keep these files private beside the script. When upgrading, replace only `update-catalog.php`. A Git deployment leaves the private updater unchanged.
 
-If the connection fails without an HTTP response, the next eligible scheduled run can try again. An incomplete transfer never replaces the catalog. If the private copy fails validation, replace it with a known good copy before the next scheduled run.
+| File                   | Use                                                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `catalog-latest.csv`   | Keeps the last validated catalog available for local recovery after a deployment.                                                     |
+| `catalog-refresh.time` | Locks the job and records the last directory check, including failed attempts.                                                        |
+| `catalog-gp.time`      | Records the GP release requested. On upgrade it starts with the old script’s last attempt time.                                       |
+| `catalog-success.json` | Records the successful run time in UTC, record count and median orbit epoch in Unix milliseconds.                                     |
+| `catalog-review.txt`   | Pauses all provider requests after a non-200 HTTP response. Records the time, request, status and a short explanation when available. |
 
-Verify the first cron output reports an updated record count. Compare `catalog-success.json` and the modification time of `data/active.csv`. In About, the last successful check shows when this browser last validated the catalog. The median orbit epoch measures the age of the underlying data. The browser checks for updates on startup and every two hours while open. Hosting-specific permissions and PHP availability have not been verified inside your account.
+If the directory check fails without an HTTP response, the next eligible run can try again. Once a CSV request starts, the job waits for a newer release before requesting another CSV, even if the transfer fails. If the private copy fails validation, replace it with a known good copy before the next scheduled run.
+
+### Recover after a 403
+
+1. Leave `catalog-review.txt` in place while investigating. Read it alongside `catalog-success.json` and check that only one scheduled job downloads the active catalog. Follow [CelesTrak’s usage policy](https://celestrak.org/usage-policy.php).
+2. Resolve the cause before resuming. For a duplicate download, wait for a new release and at least two hours since the failed request. Rename `catalog-review.txt` to a dated backup once. Leave the other files intact and let the scheduled job run.
+3. Check for a new `updatedAt` in `catalog-success.json`. An unchanged release leaves this time alone. If another 403 occurs, leave the new hold in place and use the saved explanation to investigate with CelesTrak.
+
+In About, the last successful check shows when this browser last validated the catalog. The median orbit epoch measures the age of the underlying data. The browser checks for updates on startup and every two hours while open.
 
 ## Phone check after upload
 
