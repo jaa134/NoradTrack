@@ -1,6 +1,15 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { controls, offline, openTracker, test } from "./explorer";
+
+async function waitForTonightForecast(page: Page) {
+  const panel = page.getByRole("complementary", { name: "Passes" });
+
+  // Partial results can still move the mobile panel and its controls.
+  await expect(panel.locator(".sky-pick")).toBeVisible();
+  await expect(panel.getByRole("status")).toHaveCount(0);
+  return panel;
+}
 
 test("reject invalid coordinates and omit the observation point from shared links and storage", async ({ page }) => {
   test.skip(offline, "Sharing requires an HTTP origin");
@@ -47,8 +56,7 @@ test("Tonight exports a reminder, previews a sighting and restores the weekly fi
   const { mobile, viewport, tap, observe, capture, reachable } = controls(page);
   await observe();
   await tap("Tonight");
-  await expect(page.locator(".sky-pick")).toBeVisible();
-  await expect(page.locator(".drawer-body [role=status]")).toHaveCount(0);
+  await waitForTonightForecast(page);
   await capture("tonight");
   const file = page.waitForEvent("download");
   await tap("Save calendar reminder");
@@ -100,6 +108,7 @@ test("Tonight exports a reminder, previews a sighting and restores the weekly fi
   await page.locator(".pass-range .ticks button").last().click();
   await expect(page.locator(".pass-guide small")).toHaveText(endReason);
   await tap("Back to forecasts");
+  await waitForTonightForecast(page);
   await tap("7 days");
   await page.getByLabel("Minimum elevation").selectOption("20");
   await expect(page.locator(".drawer-body [role=status]")).toHaveCount(0);
@@ -194,10 +203,13 @@ test("the opening selection leads directly to its next Sky preview", async ({ pa
       .toBeLessThanOrEqual(guide.y - 16);
 
     await tap("Back to forecasts");
+    const forecasts = await waitForTonightForecast(page);
     const toolbar = (await page.locator(".head-tools").boundingBox())!;
-    const panel = (await page.locator(".drawer").boundingBox())!;
+    const panel = (await forecasts.boundingBox())!;
     expect(panel.y - toolbar.y - toolbar.height).toBeGreaterThanOrEqual(12);
+
     await tap("Close panel");
+    await expect(forecasts).toBeHidden();
   }
 
   await tap("Go live");
@@ -242,9 +254,9 @@ test("crowded Tonight markers offer a separate 44px target for each sighting", a
   const { tap, observe } = controls(page);
   await observe();
   await tap("Tonight");
-  const pick = page.locator(".sky-pick > strong");
+  const forecasts = await waitForTonightForecast(page);
+  const pick = forecasts.locator(".sky-pick > strong");
   await expect(pick).toBeVisible();
-  await expect(page.locator(".drawer-body [role=status]")).toHaveCount(0);
   const group = page.locator(".night-axis [aria-expanded]").first();
   await group.click();
   await expect(group).toHaveAttribute("aria-expanded", "true");
