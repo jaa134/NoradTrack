@@ -7,6 +7,7 @@ import * as T from "three";
 import { useTracker } from "../../app/stores/tracker";
 import { useCanvas } from "../../app/composables/useCanvas";
 import { useExplorerControls } from "../../app/composables/useExplorerControls";
+import { useExplorerHistory } from "../../app/composables/useExplorerHistory";
 import { useDeviceSession } from "../../app/composables/useDeviceSession";
 import { observeContext, disposeScene } from "../../app/rendering/sceneLifecycle";
 
@@ -210,6 +211,39 @@ it("leaves zoom and Home to the active camera outside the Earth view", () => {
   expect(key("Home")).toBe(false);
   expect(s.zoomToken).toBe(zoomToken);
   expect(s.homeToken).toBe(homeToken);
+});
+
+it("preserves a pending satellite change when the timeline pauses", async ({ onTestFinished }) => {
+  const original = location.href;
+  onTestFinished(() => history.replaceState(null, "", original));
+  history.replaceState(null, "", "/?sat=25544&view=Globe");
+
+  const router = { push: vi.fn(), replace: vi.fn() };
+  vi.stubGlobal("useRouter", () => router);
+  const s = useTracker();
+
+  mount({
+    setup() {
+      useExplorerHistory(s);
+      return () => null;
+    },
+  });
+
+  s.select(48274);
+  await nextTick();
+  expect(router.push).toHaveBeenCalledWith("/?sat=48274&view=Globe");
+
+  // Hold the URL on the ISS until the router commits the paused selection.
+  s.jump(Date.parse("2026-12-19T20:05:00Z"));
+  await nextTick();
+  const paused = "/?sat=48274&view=Globe&at=2026-12-19T20%3A05%3A00.000Z";
+  expect(router.push).toHaveBeenLastCalledWith(paused);
+  expect(router.replace).not.toHaveBeenCalled();
+
+  history.replaceState(null, "", paused);
+  s.realtime();
+  await nextTick();
+  expect(router.replace).toHaveBeenCalledWith("/?sat=48274&view=Globe");
 });
 
 it("recovers from lost contexts only once and cancels the recovery timer on exit", () => {

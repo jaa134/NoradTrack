@@ -48,22 +48,31 @@ export function useExplorerHistory(tracker: ReturnType<typeof useTracker>) {
     void router[method](url.pathname + url.search + url.hash);
   }
 
+  function syncUrl() {
+    // A quick pause can supersede an unfinished tab change. Compare with the
+    // address bar so the new tab still gets its own history entry.
+    const { view, satellite } = parseExplorerUrl(new URL(location.href));
+    const selectionChanged = satellite !== tracker.selected;
+
+    // Correct an unknown ID in place so Back cannot revisit the bad link.
+    if (selectionChanged && satellite > 0 && tracker.isReady && !tracker.byID.has(satellite)) {
+      return updateUrl("replace");
+    }
+
+    updateUrl(selectionChanged || view !== tracker.mode ? "push" : "replace");
+  }
+
   function watchNavigation() {
-    // One history entry per action, even when clearing Ride changes both fields.
     watch(historyState, (current, previous, onCleanup) => {
-      const selectionChanged = current.satellite !== previous.satellite;
+      const scrubbing =
+        previous.view === current.view &&
+        previous.satellite === current.satellite &&
+        previous.pausedAt !== undefined &&
+        current.pausedAt !== undefined;
 
-      if (selectionChanged || current.view !== previous.view) {
-        // Correct an unknown ID in place so Back cannot revisit the bad link.
-        const missingId =
-          selectionChanged && previous.satellite > 0 && tracker.isReady && !tracker.byID.has(previous.satellite);
-        return updateUrl(missingId ? "replace" : "push");
-      }
+      if (!scrubbing) return syncUrl();
 
-      const scrubbing = previous.pausedAt !== undefined && current.pausedAt !== undefined;
-      if (!scrubbing) return updateUrl("replace");
-
-      const timer = window.setTimeout(() => updateUrl("replace"), scrubDelayMs);
+      const timer = window.setTimeout(syncUrl, scrubDelayMs);
       onCleanup(() => clearTimeout(timer));
     });
   }

@@ -105,6 +105,24 @@ test("timeline previews replace the current address and Go live removes the time
   await expect(button("Globe")).toHaveAttribute("aria-pressed", "true");
 });
 
+test("pausing while Map opens preserves the previous Globe entry", async ({ page }) => {
+  await openTracker(page);
+  const { button } = controls(page);
+  await expect(page).toHaveURL((url) => url.searchParams.get("view") === "Globe");
+
+  // Let Vue handle the tab change, then pause before the router commits it.
+  await button("Map").evaluate(async (map: HTMLButtonElement) => {
+    map.click();
+    await Promise.resolve();
+    document.querySelector<HTMLButtonElement>('footer button[aria-label="Pause"]')!.click();
+  });
+
+  await expect(page).toHaveURL((url) => url.searchParams.get("view") === "Map" && url.searchParams.has("at"));
+  await page.goBack();
+  await expect(button("Globe")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("Pause")).toBeVisible();
+});
+
 test("a missing satellite is corrected without adding history or losing the rest of the URL", async ({ page }) => {
   await openTracker(page, "?view=Map&sat=48274");
   const previousUrl = page.url();
