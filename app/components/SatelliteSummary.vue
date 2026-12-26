@@ -18,7 +18,7 @@
   defineProps<{ following?: boolean }>();
   defineEmits<{ details: [event: MouseEvent]; follow: [] }>();
 
-  // The Sky canvas fits its compass above the measured card, including any forecast row.
+  // Sky uses the card's bounds to keep the compass clear of the actions and forecast.
   const element = ref<HTMLElement>();
   defineExpose({ element });
 

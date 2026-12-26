@@ -472,6 +472,10 @@ describe("canvas projections", () => {
       expect(sky.point(0, 90)[1]).toBeGreaterThan(controlsBottom);
       expect(ctx.fillText).toHaveBeenCalledWith("N", w / 2, edge - 18);
 
+      for (const [, x, y] of ctx.fillText.mock.calls) {
+        if (y >= cardTop) expect(x).toBeGreaterThan(offsetLeft + options.card.offsetWidth);
+      }
+
       for (const [x, y] of sky.scaleLabels) {
         expect(x).toBeLessThan(w - offsetLeft - 50);
         if (y >= cardTop - 12) expect(x).toBeGreaterThan(w / 2);

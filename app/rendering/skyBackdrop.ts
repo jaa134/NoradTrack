@@ -209,9 +209,12 @@ export function skyBackdrop(
     ctx.fillStyle = dark;
     ctx.fillRect(0, base, w, h - base);
 
+    // In landscape, start the compass beside the card without shifting the bearings.
+    const compassLeft = rightScale ? card.offsetLeft + card.offsetWidth : 0;
+
     for (let az = 0; az < 360; az += 5) {
       const px = x(az);
-      if (px < 10 || px > w - 10) continue;
+      if (px < compassLeft + 10 || px > w - 10) continue;
       const major = az % 45 === 0;
       ctx.fillStyle = major ? "#d6edff" : "#bcd3e180";
       ctx.fillRect(px, base + 16, 1, major ? 9 : 4);

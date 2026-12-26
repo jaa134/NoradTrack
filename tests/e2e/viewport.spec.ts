@@ -360,12 +360,25 @@ test("the selection stays in one row across all five views, including a pass pre
   const card = page.getByRole("region", { name: "Selected satellite" });
   const row = card.locator(".selection-row");
 
+  async function gapToTimeline() {
+    // Desktop anchors the card. On phones the action row itself stays put, too.
+    const anchor = mobile ? row : card;
+    return anchor.evaluate((element) => {
+      const timeline = document.querySelector("footer")!.getBoundingClientRect();
+      return timeline.top - element.getBoundingClientRect().bottom;
+    });
+  }
+
+  const globeGap = await gapToTimeline();
+
   async function checkCard() {
     await expect(card).toHaveCount(1);
     await expect(row.locator(".object-text")).toHaveText("ISS");
     await expect(row.getByRole("button", { name: "Toggle favorite" })).toBeVisible();
     await expect(row.getByRole("button", { name: "Clear selection" })).toBeVisible();
     await reachable(".summary button");
+    expect(await gapToTimeline()).toBeCloseTo(globeGap, 0);
+
     const centers = await row.locator("button").evaluateAll((buttons) =>
       buttons.map((button) => {
         const rect = button.getBoundingClientRect();
@@ -381,9 +394,12 @@ test("the selection stays in one row across all five views, including a pass pre
   await tap("Ride");
   await checkCard();
   await observe();
+  if (mobile) await page.setViewportSize({ width: 375, height: 667 });
+  await expect(card.locator(".opportunity-action")).toBeVisible();
   await checkCard();
   await card.locator(".opportunity-action").click();
   await expect(card.getByRole("button", { name: "Follow satellite" })).toBeVisible();
+  if (mobile) await page.setViewportSize({ width: 568, height: 320 });
   await checkCard();
 
   await tap("Radar");

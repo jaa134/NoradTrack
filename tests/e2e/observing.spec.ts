@@ -117,6 +117,34 @@ test("Tonight exports a reminder, previews a sighting and restores the weekly fi
   await expect.poll(() => page.locator(".drawer-body").evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
 });
 
+test("Sky keeps the location and satellite prompts padded and usable", async ({ page }) => {
+  const { button, mobile, tap } = controls(page);
+  if (mobile) await page.setViewportSize({ width: 320, height: 568 });
+  await openTracker(page, "?view=Sky&sat=25544");
+  await tap("Close panel");
+
+  async function openPrompt(name: string) {
+    const prompt = button(name);
+    await expect(prompt).toBeInViewport({ ratio: 1 });
+    if (!mobile) await prompt.hover();
+
+    const padding = await prompt.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return Math.min(parseFloat(style.paddingLeft), parseFloat(style.paddingRight));
+    });
+    expect(padding).toBeGreaterThanOrEqual(8);
+    await tap(name);
+  }
+
+  await openPrompt("Choose an observation point");
+  await page.getByLabel("Latitude").fill("39.75");
+  await page.getByLabel("Longitude").fill("-105");
+  await tap("Set coordinates");
+  await tap("Clear selection");
+  await openPrompt("Select a satellite");
+  await expect(page.getByLabel("Satellite search")).toBeVisible();
+});
+
 test("the opening selection leads directly to its next Sky preview", async ({ page }) => {
   await openTracker(page);
   const { mobile, tap, observe, capture, reachable } = controls(page);

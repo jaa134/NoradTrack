@@ -97,8 +97,7 @@ main[data-mode="Sky"]:not(.clean) .visual {
   padding: 0 13px;
 }
 
-.ride-meta,
-.sky-readout {
+.ride-meta {
   position: absolute;
   top: 86px;
   right: var(--pad);
@@ -121,10 +120,19 @@ main[data-mode="Sky"]:not(.clean) .visual {
   margin-left: 6px;
 }
 
+.sky-readout {
+  position: absolute;
+  top: max(178px, 50%);
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: 95%;
+  padding: 10px;
+}
+
 .sky-readout button {
   min-height: 36px;
-  padding: 0;
-  color: var(--fg);
+  padding: 0 var(--space-8);
 }
 
 .clean :is(.ride-meta, .sky-readout),
@@ -157,8 +165,7 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
     max-width: 231px;
   }
 
-  .ride-meta,
-  .sky-readout {
+  .ride-meta {
     max-width: 220px;
   }
 
@@ -180,21 +187,18 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
     font-size: var(--text-label);
   }
 
-  .ride-meta,
-  .sky-readout {
+  .ride-meta {
     top: auto;
     bottom: calc(var(--above-timeline) + var(--selection-height) + var(--control-gap));
     left: var(--pad);
     right: auto;
+    padding: 8px 12px;
     font-size: var(--text-label);
   }
 
-  .ride-meta {
-    padding: 8px 12px;
-  }
-
   .sky-readout {
-    padding: 5px 10px;
+    padding: 5px;
+    font-size: var(--text-label);
   }
 
   .previewing .playback .replay {
@@ -257,8 +261,7 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
     font-size: var(--text-small);
   }
 
-  .ride-meta,
-  .sky-readout {
+  .ride-meta {
     top: auto;
     bottom: var(--above-timeline);
     right: var(--pad);
@@ -274,6 +277,11 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
     width: 30px;
     min-height: 28px;
     height: 28px;
+  }
+
+  .sky-readout {
+    padding: 5px;
+    font-size: var(--text-small);
   }
 
   .sky-readout button {
@@ -327,16 +335,6 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
     animation: none;
     transition: none;
   }
-}
-
-.sky-readout {
-  top: max(178px, 50%);
-  left: 50%;
-  right: auto;
-  bottom: auto;
-  transform: translate(-50%, -50%);
-  width: max-content;
-  max-width: 95%;
 }
 
 @media (--short) and (min-width: 761px) {

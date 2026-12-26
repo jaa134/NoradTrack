@@ -144,14 +144,14 @@
 
   <p
     v-if="s.cached"
-    class="warning"
+    class="warning forecast-note"
   >
     Using the last saved catalog.
   </p>
 
   <p
     v-if="s.stale"
-    class="warning"
+    class="warning forecast-note"
   >
     Orbit data may be outdated. Times are approximate.
   </p>
@@ -335,7 +335,7 @@
       No likely Starlink train found for this night.
     </small>
 
-    <p>
+    <p class="forecast-note">
       Times use your device clock. Rankings weigh height in the sky, duration, darkness and estimated brightness. Tap a
       marker to inspect a sighting or a number to choose among nearby times. The calendar button saves a 10-minute
       reminder.
