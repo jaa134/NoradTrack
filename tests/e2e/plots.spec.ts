@@ -63,6 +63,7 @@ async function pinchToZoom(page: Page, center: { x: number; y: number }) {
   await pinchOut(page, center, 30);
 
   await expect(reset).toHaveText("2×");
+  expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
 }
 
 async function drag(page: Page, from: { x: number; y: number }, dx: number) {
@@ -75,6 +76,63 @@ async function drag(page: Page, from: { x: number; y: number }, dx: number) {
     await page.mouse.up();
   }
 }
+
+// WebKit has no Playwright pinch API. Replay the touches Safari sends when
+// pointer moves are unavailable and record which defaults the canvas cancels.
+function replayPinch(canvas: Locator, center: { x: number; y: number }, from: number, to: number) {
+  return canvas.evaluate(
+    (element, { x, y, start, end }) => {
+      function send(type: string, ...offsets: number[]) {
+        const targetTouches = offsets.map((dx) => ({ clientX: x + dx, clientY: y }));
+        const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { targetTouches });
+        element.dispatchEvent(event);
+        return event.defaultPrevented;
+      }
+
+      const single = send("touchstart", -start);
+      const second = send("touchstart", -start, start);
+      const gesture = send("gesturestart");
+      const change = send("gesturechange");
+      const move = send("touchmove", -end, end);
+      send("touchend", -end);
+      send("touchend");
+      return { single, second, gesture, change, move };
+    },
+    { ...center, start: from, end: to },
+  );
+}
+
+test("Sky Chart and Radar handle a pinch without pointer moves and prevent page zoom", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 745 });
+  await trackMarker(page);
+  await openTracker(page);
+  const { tap, observe, button } = controls(page);
+  await observe();
+  await page.locator(".opportunity-action").click();
+
+  const claimed = { single: false, second: true, gesture: true, change: true, move: true };
+  const reset = button("Reset zoom");
+
+  for (const mode of ["Chart", "Radar"]) {
+    await tap(mode);
+    const canvas = page.locator(mode === "Chart" ? ".sky-surface" : ".radar-scope canvas");
+    await readyForGestures(page, canvas);
+
+    // This northern pass is near the rim. Zoom just below the marker so it
+    // stays on the canvas instead of becoming an offscreen arrow.
+    const original = await marker(canvas);
+    const center = { x: original.x, y: original.y + 40 };
+
+    expect(await replayPinch(canvas, center, 28, 56)).toEqual(claimed);
+    await expect(reset).toHaveText("2×");
+    await expect.poll(async () => (await marker(canvas)).y).toBeCloseTo(original.y - 40, 0);
+
+    expect(await replayPinch(canvas, center, 56, 28)).toEqual(claimed);
+    await expect(reset).toBeHidden();
+    await expect.poll(() => marker(canvas)).toEqual(original);
+    await expect(page.locator(".drawer")).toHaveCount(0);
+  }
+});
 
 test("pass chart zoom centers the satellite, pans and resets without disturbing Horizon", async ({ page }) => {
   await trackMarker(page);

@@ -4,12 +4,14 @@ import { fullPlot, movePlot, projectPlot, type PlotFrame, type PlotView, type Po
 const tapTolerance = 6;
 const panStep = 36;
 
-function gesture(points: Map<number, Point>) {
-  const [a, b] = [...points.values()];
-  if (!a || !b) return { center: a!, distance: 1 };
+type Gesture = { center: Point; distance: number };
 
-  const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  return { center, distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)) };
+function measureGesture(first: Point, second?: Point): Gesture {
+  if (!second) return { center: first, distance: 1 };
+
+  const center = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
+  const distance = Math.hypot(second.x - first.x, second.y - first.y);
+  return { center, distance: Math.max(1, distance) };
 }
 
 export function usePlotNavigation(request: () => void, selected: () => Point | undefined) {
@@ -17,9 +19,10 @@ export function usePlotNavigation(request: () => void, selected: () => Point | u
   const pointers = new Map<number, Point>();
   let frame: PlotFrame;
   let view = fullPlot;
-  let start: ReturnType<typeof gesture> & { view: PlotView };
+  let start: Gesture & { view: PlotView };
   let bounds: DOMRect;
   let moved = false;
+  let touchMode: "idle" | "single" | "pinch" = "idle";
 
   function project(fit: PlotFrame) {
     frame = fit;
@@ -27,6 +30,7 @@ export function usePlotNavigation(request: () => void, selected: () => Point | u
   }
 
   function update(next: PlotView) {
+    if (view === next) return;
     view = next;
     zoom.value = view.zoom;
     request();
@@ -34,6 +38,7 @@ export function usePlotNavigation(request: () => void, selected: () => Point | u
 
   function reset() {
     pointers.clear();
+    touchMode = "idle";
     update(fullPlot);
   }
 
@@ -44,35 +49,82 @@ export function usePlotNavigation(request: () => void, selected: () => Point | u
     else update(movePlot(view, frame, frame, frame, 2 ** direction));
   }
 
-  function down(event: PointerEvent) {
-    if (!frame || event.button !== 0 || pointers.size >= 2) return;
+  function position(contact: PointerEvent | Touch): Point {
+    return { x: contact.clientX - bounds.left, y: contact.clientY - bounds.top };
+  }
+
+  function move({ center, distance }: Gesture) {
+    if (!moved && Math.hypot(center.x - start.center.x, center.y - start.center.y) < tapTolerance) return;
+    moved = true;
+    update(movePlot(start.view, frame, start.center, center, distance / start.distance));
+  }
+
+  // Safari also sends gesture events for desktop trackpads. Only claim
+  // gestures that started with fingers on this canvas.
+  function preventPageZoom(event: Event) {
+    if (touchMode !== "idle" && event.cancelable) event.preventDefault();
+  }
+
+  // Safari can cancel pointers mid-pinch. Follow the canvas's touches from
+  // the second finger landing until the last one lifts.
+  function handleTouches(event: TouchEvent) {
+    if (!frame) return;
+    const first = event.targetTouches[0];
+    const second = event.targetTouches[1];
+
+    if (!first) {
+      touchMode = "idle";
+      return;
+    }
+
+    if (touchMode !== "pinch") {
+      if (event.type !== "touchstart") return;
+
+      if (!second) {
+        touchMode = "single";
+        return;
+      }
+
+      pointers.clear();
+      touchMode = "pinch";
+      moved = true;
+      bounds = (event.currentTarget as HTMLCanvasElement).getBoundingClientRect();
+    }
+
+    if (second) preventPageZoom(event);
+
+    const current = measureGesture(position(first), second && position(second));
+    if (event.type === "touchmove") move(current);
+    else start = { ...current, view };
+  }
+
+  function pointerGesture() {
+    const [first, second] = pointers.values();
+    return measureGesture(first!, second);
+  }
+
+  function pointerDown(event: PointerEvent) {
+    if (!frame || touchMode === "pinch" || event.button !== 0 || pointers.size >= 2) return;
     const canvas = event.currentTarget as HTMLCanvasElement;
     canvas.setPointerCapture(event.pointerId);
 
     if (!pointers.size) bounds = canvas.getBoundingClientRect();
     moved = pointers.size > 0;
-    pointers.set(event.pointerId, { x: event.clientX - bounds.left, y: event.clientY - bounds.top });
-    start = { ...gesture(pointers), view };
+    pointers.set(event.pointerId, position(event));
+    start = { ...pointerGesture(), view };
   }
 
-  function move(event: PointerEvent) {
+  function pointerMove(event: PointerEvent) {
     if (!pointers.has(event.pointerId)) return;
-    const x = event.clientX - bounds.left;
-    const y = event.clientY - bounds.top;
-    if (!moved && Math.hypot(x - start.center.x, y - start.center.y) < tapTolerance) return;
-
-    moved = true;
-    pointers.set(event.pointerId, { x, y });
-    if (pointers.size === 1 && view.zoom === 1) return;
-    const { center, distance } = gesture(pointers);
-    update(movePlot(start.view, frame, start.center, center, distance / start.distance));
+    pointers.set(event.pointerId, position(event));
+    move(pointerGesture());
   }
 
-  function end(event: PointerEvent) {
+  function pointerEnd(event: PointerEvent) {
     if (!pointers.delete(event.pointerId)) return;
     if (event.type !== "pointerup") moved = true;
     // Continue with one finger from the current position after a pinch.
-    if (pointers.size) start = { ...gesture(pointers), view };
+    if (pointers.size) start = { ...pointerGesture(), view };
   }
 
   function wheel(event: WheelEvent) {
@@ -102,11 +154,17 @@ export function usePlotNavigation(request: () => void, selected: () => Point | u
 
   const events = {
     keydown: key,
-    pointerdown: down,
-    pointermove: move,
-    pointerup: end,
-    pointercancel: end,
-    lostpointercapture: end,
+    gesturestart: preventPageZoom,
+    gesturechange: preventPageZoom,
+    touchstart: handleTouches,
+    touchmove: handleTouches,
+    touchend: handleTouches,
+    touchcancel: handleTouches,
+    pointerdown: pointerDown,
+    pointermove: pointerMove,
+    pointerup: pointerEnd,
+    pointercancel: pointerEnd,
+    lostpointercapture: pointerEnd,
     wheel,
   };
   return { events, project, zoom, reset, wasTap: () => !moved };

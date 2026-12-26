@@ -23,6 +23,14 @@ function setup(selected?: Point) {
     canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x + left, clientY: frame.y + top }));
   }
 
+  function touch(type: "touchstart" | "touchmove" | "touchend" | "touchcancel", ...positions: number[]) {
+    const { left, top } = canvas.getBoundingClientRect();
+    const targetTouches = positions.map((x) => ({ clientX: x + left, clientY: frame.y + top }));
+    const event = Object.assign(new Event(type, { cancelable: true }), { targetTouches });
+    canvas.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
   function key(key: string, options: KeyboardEventInit = {}) {
     const event = new KeyboardEvent("keydown", { key, cancelable: true, ...options });
     canvas.dispatchEvent(event);
@@ -44,10 +52,59 @@ function setup(selected?: Point) {
 
   const projection = () => plot.project(frame);
   projection();
-  return { plot, request, pointer, key, wheel, projection };
+  return { canvas, plot, request, pointer, touch, key, wheel, projection };
 }
 
 describe("plot gestures", () => {
+  it("leaves trackpad gestures alone before and after a touchscreen pinch", () => {
+    const { canvas, touch } = setup();
+    const allowed = () => canvas.dispatchEvent(new Event("gesturestart", { cancelable: true }));
+
+    expect(allowed()).toBe(true);
+    touch("touchstart", 140);
+    // Safari can start a gesture before delivering the second touchstart.
+    expect(allowed()).toBe(false);
+    touch("touchstart", 140, 200);
+    touch("touchend");
+    expect(allowed()).toBe(true);
+  });
+
+  it("keeps the pinch anchored when Safari cancels the corresponding pointers", () => {
+    const { plot, pointer, touch, projection } = setup();
+    const x = frame.x - 20;
+    pointer("pointerdown", 1, x - 30);
+    expect(touch("touchstart", x - 30)).toBe(false);
+    pointer("pointerdown", 2, x + 30);
+    expect(touch("touchstart", x - 30, x + 30)).toBe(true);
+    pointer("pointercancel", 1, x - 30);
+    pointer("pointercancel", 2, x + 30);
+
+    expect(touch("touchmove", x - 60, x + 60)).toBe(true);
+    expect(projection()).toEqual({ ...frame, x: frame.x + 20, radius: 300 });
+
+    touch("touchend", x - 60);
+    touch("touchmove", x - 50);
+    touch("touchend");
+    expect(projection()).toEqual({ ...frame, x: frame.x + 30, radius: 300 });
+    expect(plot.wasTap()).toBe(false);
+  });
+
+  it("discards canceled and reset touches and accepts the next tap", () => {
+    const { plot, pointer, touch, projection } = setup();
+    touch("touchstart", 140, 200);
+    touch("touchmove", 110, 230);
+    plot.reset();
+    touch("touchmove", 80, 260);
+    expect(projection()).toEqual(frame);
+
+    touch("touchstart", 140, 200);
+    touch("touchcancel");
+    expect(plot.wasTap()).toBe(false);
+    pointer("pointerdown", 3, 140);
+    pointer("pointerup", 3, 140);
+    expect(plot.wasTap()).toBe(true);
+  });
+
   it("continues panning with the remaining finger without jumping or selecting a dot", () => {
     const { plot, pointer, projection } = setup();
     pointer("pointerdown", 1, frame.x - 30);
