@@ -158,7 +158,7 @@
 
       <button
         v-if="s.earthFX.aurora"
-        class="polar-link"
+        class="row polar-link"
         @click="viewAurora"
       >
         View polar lights
@@ -228,11 +228,5 @@
     display: block;
     margin: 4px 0 7px;
     line-height: 1.45;
-  }
-
-  .polar-link {
-    justify-content: space-between;
-    width: 100%;
-    padding: 0 4px;
   }
 </style>

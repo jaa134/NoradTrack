@@ -347,37 +347,54 @@ select {
   border: none;
 }
 
+/* Keep separators outside the rounded hover and focus targets. */
+.result,
+.forecast-entry {
+  padding-block: var(--space-4);
+}
+
+.result + .result,
+.forecast-entry + .forecast-entry {
+  border-top: var(--border);
+}
+
 .result {
-  gap: 5px;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--edge);
+  gap: var(--space-8);
 }
 
 .result > button:first-child {
-  min-width: 0;
-  text-align: left;
+  flex: 1;
   display: grid;
   justify-content: start;
   gap: var(--space-4);
-  padding: 12px 4px;
-  width: 100%;
+  padding: var(--space-8) var(--space-12);
+  text-align: left;
   overflow-wrap: anywhere;
-}
-
-.row,
-.pass {
-  min-height: 46px;
-  width: 100%;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--edge);
-  border-radius: 4px;
 }
 
 .row {
   display: flex;
   align-items: center;
-  padding: 8px 4px;
+  justify-content: space-between;
+  min-height: 46px;
+  width: 100%;
+  padding: var(--space-8) var(--space-12);
+  text-align: left;
   cursor: pointer;
+}
+
+button.row + button.row,
+a.row + a.row {
+  margin-top: var(--space-4);
+}
+
+label.row {
+  padding-inline: var(--space-4);
+  border-bottom: var(--border);
+}
+
+.drawer-body label.row {
+  gap: var(--space-8);
 }
 
 label.row input {
@@ -463,25 +480,6 @@ dd {
   text-align: right;
   font-variant-numeric: tabular-nums;
   margin: 0;
-}
-
-.pass {
-  display: grid;
-  gap: var(--space-4);
-  text-align: left;
-  padding: 14px 5px;
-}
-
-.pass strong {
-  display: flex;
-  gap: var(--space-8);
-  align-items: center;
-  color: var(--accent);
-}
-
-.pass span {
-  font-weight: 450;
-  font-size: var(--text-label);
 }
 
 .drawer-body > .row + small {

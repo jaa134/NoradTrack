@@ -44,27 +44,12 @@ nav button {
   margin-top: 0;
 }
 
-.drawer-body label.row {
-  gap: var(--space-8);
-  min-height: 46px;
-}
-
 .drawer-body > .primary:not(:last-child) {
   margin-bottom: 10px;
 }
 
 .drawer-body > .row + .primary {
   margin-top: var(--space-12);
-}
-
-.drawer-body > .group-choice {
-  border: 0;
-  border-radius: 10px;
-  padding-inline: 11px;
-}
-
-.group-choice + .group-choice {
-  margin-top: 3px;
 }
 
 .drawer-body > form + [role="status"]:not(:empty),
@@ -82,23 +67,6 @@ nav button {
 
 .node-tag {
   color: var(--pink);
-}
-
-.forecast-actions {
-  display: flex;
-  gap: var(--space-4);
-}
-
-.forecast-actions button {
-  flex: 1;
-  background: #102d40;
-  color: #abf4e6;
-  gap: 6px;
-  font-size: var(--text-small);
-}
-
-.forecast-entry {
-  padding: 6px 0 10px;
 }
 
 .daylight .ol-layer canvas {

@@ -196,7 +196,7 @@
       <button
         v-for="[key, label] in groups"
         :key="key"
-        class="row group-choice"
+        class="row"
         :aria-pressed="key === s.group"
         @click="applyGroup(key)"
       >

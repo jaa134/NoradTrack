@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { controls, openTracker, pausedOrbit, test } from "./explorer";
 
 const laptop = { width: 1366, height: 768 };
@@ -352,6 +352,85 @@ test("a catalog warning leaves the ISS tappable on a small landscape map", async
   if (mobile) await page.touchscreen.tap(284, 134);
   else await page.mouse.click(284, 134);
   await expect(page.getByRole("heading", { name: "Satellite", exact: true })).toBeVisible();
+});
+
+async function expectMenuAction(action: Locator) {
+  await expect(action).toBeVisible();
+  await action.scrollIntoViewIfNeeded();
+
+  if (!test.info().project.use.isMobile) {
+    await action.hover();
+    await expect(action).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  }
+
+  const spacing = await action.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      padding: Math.min(parseFloat(style.paddingLeft), parseFloat(style.paddingRight)),
+      overflow: element.scrollWidth - element.clientWidth,
+    };
+  });
+
+  expect(spacing.padding).toBeGreaterThanOrEqual(8);
+  expect(spacing.overflow).toBe(0);
+  await expect(action).toHaveCSS("border-bottom-width", "0px");
+}
+
+test("panel buttons and source links have padded, borderless highlights", async ({ page }) => {
+  const { button, tap } = controls(page);
+  await openTracker(page);
+
+  await page.locator(".summary .quick").click();
+  await expectMenuAction(button("Upcoming passes"));
+  await tap("Upcoming passes");
+  await tap("Choose a location");
+  await expectMenuAction(button("Pick on map"));
+  await tap("Close panel");
+
+  await tap("Layer settings");
+  await page.getByRole("button", { name: /^Satellites\b/ }).click();
+  await expectMenuAction(button("Satellite groups"));
+  await tap("Close panel");
+
+  await tap("About NoradTrack");
+  await expectMenuAction(page.getByRole("link", { name: "NASA · ISS model" }));
+});
+
+test("search and pass highlights leave room for text and dividers", async ({ page }) => {
+  const { tap, observe } = controls(page);
+  await openTracker(page);
+
+  async function checkDivider(selector: string) {
+    const action = page.locator(selector).nth(1);
+    await expectMenuAction(action);
+
+    const clearance = await action.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      const row = button.parentElement!;
+      const bounds = row.getBoundingClientRect();
+      return Math.min(box.top - bounds.top - row.clientTop, bounds.bottom - box.bottom);
+    });
+
+    expect(clearance).toBeGreaterThanOrEqual(3);
+  }
+
+  await tap("Find a satellite");
+  await checkDivider(".result > button:first-child");
+  await tap("Close panel");
+
+  await observe();
+  await tap("Tonight");
+  await expectMenuAction(page.locator(".site-pick"));
+  await expectMenuAction(page.locator(".next-up"));
+
+  // The Starlink status above the ranked passes disappears when predictions finish.
+  await expect(page.locator(".planner [role=status]")).toHaveCount(0);
+  await checkDivider(".forecast-entry > .pass");
+
+  await tap("Next 24 hours");
+  await expect(page.getByLabel("Possible sightings only")).toBeVisible();
+  await expect(page.locator(".planner [role=status]")).toHaveCount(0);
+  await checkDivider(".forecast-entry > .pass");
 });
 
 test("the selection stays in one row across all five views, including a pass preview", async ({ page }) => {

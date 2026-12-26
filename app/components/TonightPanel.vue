@@ -310,22 +310,26 @@
 
       <h3>Ranked sightings · {{ ranked.length }}</h3>
 
-      <button
+      <div
         v-for="{ p, light, magnitude } in ranked"
         :key="p.id + '-' + p.start.time"
-        class="pass"
-        @click="preview(p)"
+        class="forecast-entry"
       >
-        <strong>
-          {{ name(p) }}
-          <PhPlay />
-        </strong>
-        <span>
-          {{ clock(p.start.time) }} · {{ compass(p.start.az) }} → {{ compass(p.end.az) }} · {{ Math.round(p.peak.el) }}°
-          up
-        </span>
-        <small>{{ duration(p) }} · {{ light }} · est. mag {{ magnitude.toFixed(1) }}</small>
-      </button>
+        <button
+          class="pass"
+          @click="preview(p)"
+        >
+          <strong>
+            {{ name(p) }}
+            <PhPlay />
+          </strong>
+          <span>
+            {{ clock(p.start.time) }} · {{ compass(p.start.az) }} → {{ compass(p.end.az) }} ·
+            {{ Math.round(p.peak.el) }}° up
+          </span>
+          <small>{{ duration(p) }} · {{ light }} · est. mag {{ magnitude.toFixed(1) }}</small>
+        </button>
+      </div>
     </template>
 
     <small

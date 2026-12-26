@@ -19,9 +19,10 @@
 
 .site-pick {
   font-size: var(--text-label);
-  padding: 0 2px;
+  padding: var(--space-4) var(--space-12);
   color: var(--muted);
   justify-content: start;
+  text-align: left;
 }
 
 .site-pick svg:last-child {
@@ -29,6 +30,7 @@
 }
 
 .tonight-tabs {
+  margin-block: var(--space-4) 6px;
   border-radius: 13px;
   padding: var(--space-4);
   background: #030c17;
@@ -52,9 +54,10 @@
 }
 
 .next-up {
-  padding: 0 1px;
+  margin-block: var(--space-4);
+  padding: 0 var(--space-12);
   font-size: var(--text-small);
-  min-height: 46px;
+  min-height: 44px;
   justify-content: space-between;
 }
 
@@ -235,11 +238,43 @@
   margin-top: var(--space-12);
 }
 
-@media (--narrow), (--short) {
-  .tonight-tabs {
-    margin: var(--space-4) 0 6px;
-  }
+.pass {
+  display: grid;
+  justify-content: start;
+  gap: var(--space-4);
+  width: 100%;
+  padding: 10px var(--space-12);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 
+.pass strong {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+  color: var(--accent);
+}
+
+.pass span {
+  font-weight: 450;
+  font-size: var(--text-label);
+}
+
+.forecast-actions {
+  display: flex;
+  gap: var(--space-8);
+  margin-block: var(--space-4) var(--space-8);
+}
+
+.forecast-actions button {
+  flex: 1;
+  background: #102d40;
+  color: #abf4e6;
+  gap: 6px;
+  font-size: var(--text-small);
+}
+
+@media (--narrow), (--short) {
   .tonight-tabs button {
     min-height: 40px;
   }
@@ -259,21 +294,7 @@
     margin-top: var(--space-12);
   }
 
-  .planner .forecast-entry {
-    padding-bottom: var(--space-16);
-    border-bottom: 1px solid var(--edge);
-  }
-
-  .forecast-entry .pass {
-    padding: var(--space-12) var(--space-4);
-    border-bottom: 0;
-  }
-
-  .forecast-entry .forecast-actions {
-    gap: var(--space-8);
-  }
-
-  .forecast-entry .forecast-actions button {
+  .forecast-actions button {
     min-height: 44px;
   }
 }
