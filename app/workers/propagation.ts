@@ -1,4 +1,4 @@
-import type { PropagationRequest, PropagationReply } from "../types/workers";
+import type { FrameRequest, PropagationRequest, PropagationReply } from "../types/workers";
 import { recentLaunches } from "../lib/planner";
 import { positionStream } from "../lib/positions";
 import { overhead } from "../lib/radar";
@@ -11,6 +11,17 @@ let pathKey = "";
 let stream = positionStream();
 
 const send = (message: PropagationReply, options?: StructuredSerializeOptions) => self.postMessage(message, options);
+
+function sampleSky(object: RecordEntry, { place, time, sky }: FrameRequest) {
+  const window = typeof sky === "object" ? sky : null;
+  const start = window ? window.start : time - 15 * 60000;
+  const end = window ? window.end : time + 15 * 60000;
+  // Include both crossings and bound the work even for hours-long high orbits.
+  const steps = Math.max(2, Math.min(360, Math.ceil((end - start) / (window ? 3000 : 5000))));
+  return Array.from({ length: steps + 1 }, (_, i) =>
+    sample(object.sat, start + Math.round(((end - start) * i) / steps), place),
+  ).filter((point) => point !== null);
+}
 
 self.onmessage = ({ data }: MessageEvent<PropagationRequest>) => {
   try {
@@ -49,14 +60,10 @@ self.onmessage = ({ data }: MessageEvent<PropagationRequest>) => {
         data.minimum,
       );
 
-    const key = JSON.stringify([data.generation, data.id, data.place, Math.floor(data.time / 30000)]);
+    const interval = typeof data.sky === "object" ? data.sky : Math.floor(data.time / 30000);
+    const key = JSON.stringify([data.generation, data.id, data.place, interval]);
     const arc = data.path && key !== pathKey ? (object ? trail(object, data.time, data.place) : []) : undefined;
-    const sky =
-      data.sky && key !== pathKey && data.place && object
-        ? Array.from({ length: 361 }, (_, i) => sample(object.sat, data.time + (i - 180) * 5000, data.place)).filter(
-            (point) => point !== null,
-          )
-        : undefined;
+    const sky = data.sky && key !== pathKey && data.place && object ? sampleSky(object, data) : undefined;
     pathKey = key;
 
     send(

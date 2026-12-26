@@ -6,10 +6,12 @@ import { nextTick } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTracker } from "../../app/stores/tracker";
 import { parseCatalog } from "../../app/lib/orbit";
+import { assess } from "../../app/lib/planner";
 import LayerGroup from "../../app/components/LayerGroup.vue";
 import ObserverPanel from "../../app/components/ObserverPanel.vue";
 import TonightPanel from "../../app/components/TonightPanel.vue";
 import PanelStatus from "../../app/components/PanelStatus.vue";
+import PlotReset from "../../app/components/PlotReset.vue";
 import { findPasses } from "../fixtures/passes";
 
 enableAutoUnmount(afterEach);
@@ -21,6 +23,21 @@ afterEach(() => {
 });
 
 describe("panels", () => {
+  it("shows the current plot zoom only when there is a view to reset", async () => {
+    const wrapper = mount(PlotReset, { props: { zoom: 1 } });
+    expect(wrapper.find("button").exists()).toBe(false);
+
+    await wrapper.setProps({ zoom: 2.67 });
+    const button = wrapper.get("button");
+    expect(button.attributes("aria-label")).toBe("Reset zoom · 2.7×");
+    expect(button.text()).toBe("2.7×");
+    await button.trigger("click");
+    expect(wrapper.emitted("reset")).toHaveLength(1);
+
+    await wrapper.setProps({ zoom: 1 });
+    expect(wrapper.find("button").exists()).toBe(false);
+  });
+
   it("links a layer switch to its content and restores its expanded state on reopening", async () => {
     const options = { props: { label: "Earth", hint: "Surface detail" }, slots: { default: "Clouds" } };
     const wrapper = mount(LayerGroup, options);
@@ -110,6 +127,13 @@ describe("panels", () => {
     s.passes = passes;
     const wrapper = mount(TonightPanel, { global: { components: { PanelStatus } } });
     expect(wrapper.get(".sky-pick").text()).toContain("Tiangong");
+
+    const visible = passes.filter((p) => p.visible);
+    const { light, magnitude } = assess(visible[0]!, s.place);
+    const estimate = `${light} · est. mag ${magnitude.toFixed(1)}`;
+    expect(wrapper.get(".brightness").text()).toBe(`${light} · est. magnitude ${magnitude.toFixed(1)}`);
+    expect(wrapper.get(".pass small").text()).toContain(estimate);
+
     await wrapper.findAll(".tonight-tabs button")[2]!.trigger("click");
     expect(s.days).toBe(7);
     s.passes = passes;
@@ -120,6 +144,25 @@ describe("panels", () => {
     await nextTick();
     s.passes = passes;
     await nextTick();
-    expect(wrapper.findAll(".forecast-entry")).toHaveLength(passes.filter((p) => p.visible).length);
+    expect(wrapper.findAll(".forecast-entry")).toHaveLength(visible.length);
+    expect(wrapper.get(".forecast-entry").text()).toContain(estimate);
+
+    s.planner.filter = false;
+    await nextTick();
+    const entries = wrapper.findAll(".forecast-entry");
+    expect(entries).toHaveLength(passes.length);
+    expect(passes.some((pass) => !pass.visible)).toBe(true);
+
+    for (const [index, entry] of entries.entries()) {
+      const pass = passes[index]!;
+
+      if (pass.visible) {
+        const { light, magnitude } = assess(pass, s.place);
+        expect(entry.text()).toContain(`${light} · est. mag ${magnitude.toFixed(1)}`);
+      } else {
+        expect(entry.text()).toContain("Outside viewing filters");
+        expect(entry.text()).not.toContain("est. mag");
+      }
+    }
   });
 });

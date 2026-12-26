@@ -132,7 +132,7 @@ test("Map keeps the Tunisian coastline sharp in all three styles", async ({ page
   const { tap } = controls(page);
   const map = page.locator(".ol-viewport");
   await tap("Fit Earth");
-  await tap("Zoom in");
+  await page.keyboard.press("Equal");
 
   const { x, y, width, height } = (await map.boundingBox())!;
   const centerX = x + width / 2;
@@ -141,7 +141,7 @@ test("Map keeps the Tunisian coastline sharp in all three styles", async ({ page
   await page.mouse.down();
   await page.mouse.move(centerX - 72, centerY + 247);
   await page.mouse.up();
-  for (let i = 0; i < 3; i++) await tap("Zoom in");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Equal");
 
   // Exclude text, satellite dots and controls so only map detail counts.
   await page.addStyleTag({ content: ".visual > canvas { visibility: hidden !important }" });
@@ -191,7 +191,7 @@ async function frameGlobe(page: Page, dragTo: { x: number; y: number }, zoomStep
   await page.mouse.move(dragTo.x, dragTo.y, { steps: 3 });
   await page.mouse.up();
 
-  for (let i = 0; i < zoomSteps; i++) await tap("Zoom in");
+  for (let i = 0; i < zoomSteps; i++) await page.keyboard.press("Equal");
   await tap("Hide controls");
 }
 
@@ -236,7 +236,7 @@ test("Chicago stays sharp during a zoom while the native tiles are pending", asy
     const requested = page.waitForRequest(native);
     const { tap } = controls(page);
     await tap("Show controls");
-    await tap("Zoom in");
+    await page.keyboard.press("Equal");
     await requested;
     await tap("Hide controls");
 
@@ -544,6 +544,7 @@ async function openLightningRide(page: Page, reducedMotion: "reduce" | "no-prefe
   await openTracker(page, at ? `${ride}&at=${at}` : ride);
   const { tap } = controls(page);
   await tap("Down");
+  await tap("Layer settings");
   await tap("Hide controls");
   await page.waitForLoadState("networkidle");
 }

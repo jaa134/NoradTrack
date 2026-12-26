@@ -50,7 +50,7 @@ export const useTracker = defineStore("tracker", () => {
 
   const radarFilter = ref<"All" | "Visible" | "Favorites">("All");
   const focusHint = ref("");
-  const skyAim = ref({ bearing: 0, center: 0, following: true, id: 0 });
+  const skyAim = ref({ center: 0, following: true, id: 0 });
   const layerSections = ref<string[]>([]);
 
   let pickOrigin: Mode | null = null;
@@ -129,6 +129,11 @@ export const useTracker = defineStore("tracker", () => {
   );
 
   const forecast = forecasts({ mode, panel, place, selected, finder, saved, now });
+  const finderPass = computed(() => {
+    if (!finder.value || !showPath.value) return null;
+    return live.value ? forecast.state.target.value : passWindow.value;
+  });
+
   const stale = computed(() => staleOrbit(epoch.value, now.value));
   const objectStale = computed(() => staleOrbit(selectedInfo.value?.epoch ?? 0, now.value));
   const distant = computed(() => !live.value && distantPreview(now.value, time.value));
@@ -138,6 +143,8 @@ export const useTracker = defineStore("tracker", () => {
       minimum: forecast.state.minimum,
       mode,
       finder,
+      finderPass,
+      showPath,
       time,
       rate,
       power,

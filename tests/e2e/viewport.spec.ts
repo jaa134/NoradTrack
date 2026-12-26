@@ -64,7 +64,7 @@ async function checkMapSizes(page: Page, sizes: [number, number][]) {
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
     await expectMapCoverage(page);
-    await reachable(".map-options button, .immersive");
+    await reachable(".map-options button");
   }
 }
 
@@ -124,6 +124,7 @@ test("Globe and Map extend behind phone controls in portrait and landscape", asy
   await expect(page.getByRole("heading", { name: "Satellite", exact: true })).toBeVisible();
   await tap("Close panel");
 
+  await tap("Layer settings");
   await tap("Hide controls");
   await expectFullScreen(page, "canvas.surface");
   await expect(marker).toBeHidden();
@@ -140,12 +141,40 @@ test("Globe and Map extend behind phone controls in portrait and landscape", asy
   ]);
 
   await tap("Satellite");
-  await tap("Zoom in");
+  await page.keyboard.press("Equal");
   await tap("Fit Earth");
   await tap("Globe");
   await expectFullScreen(page, "canvas.surface");
   await page.setViewportSize(landscape);
   await expectFullScreen(page, "canvas.surface");
+});
+
+test("Hide controls moves from Layers to the header and always leaves a way back", async ({ page }) => {
+  const { tap, button, reachable } = controls(page);
+  await openMap(page);
+  await expect(page.getByRole("button", { name: /^Zoom (in|out)$/ })).toHaveCount(0);
+
+  for (const size of [portrait, landscape, { width: 320, height: 568 }]) {
+    await page.setViewportSize(size);
+    await expect(page.locator(".brand")).toBeHidden();
+    await expect(button("Hide controls")).toBeHidden();
+    await tap("Layer settings");
+    await tap("Hide controls");
+    await expect(page.locator(".drawer")).toHaveCount(0);
+    await reachable(".restore-controls");
+    await tap("Show controls");
+    await expect(button("Layer settings")).toBeVisible();
+  }
+
+  for (const size of [{ width: 768, height: 1024 }, { width: 831, height: 571 }, laptop]) {
+    await page.setViewportSize(size);
+    await reachable(".head-tools .hide-controls, nav button");
+    await expect(page.locator(".brand")).toBeVisible({ visible: size.width > 1050 });
+    await tap("Hide controls");
+    await expect(button("Show controls")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(button("Hide controls")).toBeVisible();
+  }
 });
 
 test("returning after a resize refits Globe and keeps Map filled", async ({ page }) => {
@@ -169,7 +198,7 @@ test("returning after a resize refits Globe and keeps Map filled", async ({ page
   await expect.poll(async () => (await marker.boundingBox())?.y).toBeCloseTo(original.y, 0);
 
   // The camera handed off by a phone must still fill a larger window.
-  await tap("Zoom in");
+  await page.keyboard.press("Equal");
   await page.setViewportSize({ width: 1920, height: 1080 });
   await tap("Map");
   await expectMapCoverage(page);
@@ -263,14 +292,14 @@ test("Map finishes a zoom across sidebar changes and a switch to Globe", async (
   // Hold the map animation partway through each step until the layout changes.
   const recenter = button("Center selected satellite");
   await expect(recenter).toHaveCount(0);
-  await tap("Zoom in");
+  await page.keyboard.press("Equal");
   await page.clock.setFixedTime(new Date("2026-12-19T20:05:00.050Z"));
   await tap("Collapse sidebar");
   await expect(button("Expand sidebar")).toBeVisible();
   await page.clock.setFixedTime(new Date("2026-12-19T20:05:01Z"));
   await expect(recenter).toBeVisible();
 
-  await tap("Zoom out");
+  await page.keyboard.press("Minus");
   await page.clock.setFixedTime(new Date("2026-12-19T20:05:01.050Z"));
   await tap("Globe");
   await expectFullScreen(page, "canvas.surface");
@@ -279,6 +308,36 @@ test("Map finishes a zoom across sidebar changes and a switch to Globe", async (
   await expectMapCoverage(page);
   await expect(page.locator(".summary")).toContainText("km/s");
   await expect(recenter).toHaveCount(0);
+});
+
+test("the Globe catalog warning stays below the tabs and clears the center in landscape", async ({ page }) => {
+  const { mobile, reachable } = controls(page);
+  await page.clock.setFixedTime(new Date("2026-12-24T20:05:00Z"));
+  await openTracker(page, pausedOrbit(25544, "Globe"));
+  const tabs = page.getByRole("navigation", { name: "Viewpoint" });
+  const warning = page.getByRole("button", { name: /Catalog over/ });
+  await expect(warning).toBeVisible();
+
+  if (mobile) {
+    const client = await page.context().newCDPSession(page);
+    await client.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: 34, left: 0, right: 0 } });
+  }
+
+  for (const width of [831, 836, 1024, 1050, 1051]) {
+    await page.setViewportSize({ width, height: 742 });
+    const nav = (await tabs.boundingBox())!;
+    const notice = (await warning.boundingBox())!;
+    const gap = notice.y - (nav.y + nav.height);
+    expect(gap, `clearance at ${width}px`).toBeGreaterThanOrEqual(8);
+    expect(gap, `clearance at ${width}px`).toBeLessThanOrEqual(24);
+  }
+
+  for (const size of [{ width: 568, height: 320 }, landscape]) {
+    await page.setViewportSize(size);
+    await reachable(".search, .indicators .warning");
+    const notice = (await warning.boundingBox())!;
+    expect(notice.x + notice.width).toBeLessThan(size.width / 2 - 100);
+  }
 });
 
 test("a catalog warning leaves the ISS tappable on a small landscape map", async ({ page }) => {
@@ -293,4 +352,120 @@ test("a catalog warning leaves the ISS tappable on a small landscape map", async
   if (mobile) await page.touchscreen.tap(284, 134);
   else await page.mouse.click(284, 134);
   await expect(page.getByRole("heading", { name: "Satellite", exact: true })).toBeVisible();
+});
+
+test("the selection stays in one row across all five views, including a pass preview", async ({ page }) => {
+  const { tap, observe, reachable, mobile } = controls(page);
+  await openTracker(page);
+  const card = page.getByRole("region", { name: "Selected satellite" });
+  const row = card.locator(".selection-row");
+
+  async function checkCard() {
+    await expect(card).toHaveCount(1);
+    await expect(row.locator(".object-text")).toHaveText("ISS");
+    await expect(row.getByRole("button", { name: "Toggle favorite" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "Clear selection" })).toBeVisible();
+    await reachable(".summary button");
+    const centers = await row.locator("button").evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const rect = button.getBoundingClientRect();
+        return rect.y + rect.height / 2;
+      }),
+    );
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1);
+  }
+
+  await checkCard();
+  await tap("Map");
+  await checkCard();
+  await tap("Ride");
+  await checkCard();
+  await observe();
+  await checkCard();
+  await card.locator(".opportunity-action").click();
+  await expect(card.getByRole("button", { name: "Follow satellite" })).toBeVisible();
+  await checkCard();
+
+  await tap("Radar");
+  await expect(page.locator(".radar-strip")).toBeVisible();
+  await expect(card.locator(".pass-back")).toHaveCount(0);
+  await checkCard();
+
+  if (mobile) {
+    for (const size of [landscape, { width: 491, height: 320 }, { width: 768, height: 1024 }]) {
+      await page.setViewportSize(size);
+      await checkCard();
+      await reachable(".radar-filter button, .radar-strip button:visible");
+    }
+  }
+
+  await tap("Toggle favorite");
+  await expect(card.getByRole("button", { name: "Toggle favorite" })).toHaveAttribute("aria-pressed", "true");
+  await row.locator(".quick").click();
+  await expect(page.getByRole("heading", { name: "Satellite", exact: true })).toBeVisible();
+  await tap("Close panel");
+  await tap("Clear selection");
+  await expect(card).toHaveCount(0);
+  await expect(page.locator(".radar-strip")).toBeVisible();
+});
+
+test("Map keeps its camera in the toolbar and its off-screen actions beside the name", async ({ page }) => {
+  const { tap, button, reachable } = controls(page);
+  await page.setViewportSize(laptop);
+  await openMap(page);
+  const card = page.locator(".summary");
+  const initial = (await card.boundingBox())!;
+
+  await page.mouse.dblclick(683, 540);
+  await page.clock.setFixedTime(new Date("2026-12-19T20:05:01Z"));
+  const center = button("Center selected satellite");
+  await expect(center).toBeVisible();
+  await expect(page.locator("header").getByRole("button", { name: "Fit Earth" })).toBeVisible();
+  await expect(card).toContainText("Out of view");
+  expect(await card.boundingBox()).toEqual(initial);
+  await reachable(".summary button, .camera-actions button:visible");
+  const actions = await card
+    .locator(".icon")
+    .evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().top));
+  expect(actions).toHaveLength(3);
+  expect(new Set(actions).size).toBe(1);
+
+  await tap("Center selected satellite");
+  await page.clock.setFixedTime(new Date("2026-12-19T20:05:02Z"));
+  await expect(center).toBeHidden();
+  await expect(card).toContainText("km/s");
+});
+
+test("compact toolbars distribute the available space without uneven button gaps", async ({ page }) => {
+  const { tap, reachable } = controls(page);
+  await openMap(page, pausedOrbit(29349, "Map"));
+  const title = page.locator(".summary .object-text");
+  await expect(title).toHaveText("KOREASAT 5 (MUGUNGWHA 5)");
+
+  for (const width of [320, 375, 390, 530, 531, 690, 768, 830]) {
+    await page.setViewportSize({ width, height: 844 });
+    await reachable(".actions button:visible, .head-tools button:visible, .summary button");
+    const gaps = await page.locator(".actions button:visible, .head-tools button:visible").evaluateAll((buttons) => {
+      const boxes = buttons.map((b) => b.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+      return boxes.slice(1).map((box, i) => box.left - boxes[i]!.right);
+    });
+    expect(Math.min(...gaps), String(width)).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...gaps) - Math.min(...gaps), String(width)).toBeLessThan(1);
+    const card = (await page.locator(".summary").boundingBox())!;
+    const timeline = (await page.locator("footer").boundingBox())!;
+    expect(timeline.y - card.y - card.height).toBeCloseTo(8, 0);
+  }
+
+  await tap("Globe");
+  const tour = page.locator("header").getByRole("button", { name: "Cinematic tour" });
+  const webgl = await page
+    .locator("canvas.surface")
+    .evaluate((canvas: HTMLCanvasElement) => !!canvas.getContext("webgl2"));
+  if (webgl) {
+    await tour.click();
+    await tap("Exit cinematic tour");
+    await tap("Ride");
+    await expect(tour).toBeVisible();
+    await expect(page.getByRole("button", { name: "Fit Earth" })).toHaveCount(0);
+  } else await expect(tour).toBeHidden();
 });

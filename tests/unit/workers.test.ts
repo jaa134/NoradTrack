@@ -98,6 +98,26 @@ describe("position worker", () => {
     await send({ ...frameRequest, radar: true, minimum: 65, generation: 3 });
     expect(last().result.contacts).toMatchObject([{ index: 0, visible: false }]);
   });
+
+  it("samples the chosen Finder window hours ahead without changing the live frame or resending the track", async () => {
+    const { send, last } = await channel<FrameReply>("propagation");
+    await send({ type: "load", csv });
+    const sky = { start: time - 16119, end: time + 17429 };
+    const request = { ...frameRequest, compact: true, indices: [0], time: time - 17 * 3600000, sky };
+    await send(request);
+    expect(last().result.detail?.time).toBe(request.time);
+    const path = last().sky!;
+    expect(path[0]?.time).toBe(sky.start);
+    expect(path.at(-1)?.time).toBe(sky.end);
+    expect(path.length).toBeGreaterThan(3);
+
+    await send({ ...request, time });
+    expect(last().result.detail?.time).toBe(time);
+    expect(last().sky).toBeUndefined();
+
+    await send({ ...request, sky: { start: time, end: time + 86400000 } });
+    expect(last().sky).toHaveLength(361);
+  });
 });
 
 type ForecastReply = Extract<PredictionReply, { type: "passes" }>;
@@ -115,6 +135,20 @@ const forecast: PredictionRequest = {
 };
 
 describe("pass worker", () => {
+  it("keeps the traveled part of a Finder pass across a forecast cache boundary", async () => {
+    const { send, last } = await channel<ForecastReply>("predict");
+    await send(forecast);
+    const bucket = 600000;
+    const crossing = last().passes.find((p) => Math.floor(p.start.time / bucket) < Math.floor(p.end.time / bucket))!;
+    const boundary = Math.floor(crossing.end.time / bucket) * bucket;
+    const request = { ...forecast, time: boundary, rows: [] };
+
+    await send({ ...request, request: 2 });
+    expect(last().passes[0]!.start.time).toBe(boundary);
+    await send({ ...request, request: 3, finder: true });
+    expect(last().passes[0]!.start.time).toBe(crossing.start.time);
+  });
+
   it("reports the preliminary passes before the completed train scan and omits unknown targets", async () => {
     const { send, last, messages } = await channel<ForecastReply>("predict");
     await send({ ...forecast, trains: true, ids: [123456, id] });

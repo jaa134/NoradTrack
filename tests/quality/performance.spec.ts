@@ -96,12 +96,12 @@ test("desktop Globe upgrades the map on the first zoom and loads tiles on the se
   await page.waitForLoadState("networkidle");
   expect(textures.some((url) => url.endsWith("-4096.webp"))).toBe(false);
 
-  await tap("Zoom in");
+  await page.keyboard.press("Equal");
   await expect.poll(() => textures.some((url) => url.endsWith("/earth-4096.webp"))).toBe(true);
   await page.waitForLoadState("networkidle");
   expect(localTiles()).toHaveLength(0);
 
-  await tap("Zoom in");
+  await page.keyboard.press("Equal");
   await expect.poll(() => localTiles().length).toBeGreaterThan(0);
   await page.waitForLoadState("networkidle");
   expect(localTiles().length).toBeLessThanOrEqual(9);
@@ -119,7 +119,7 @@ test("Map keeps global imagery visible when detailed tiles are unavailable", asy
   const { tap } = controls(page);
   await tap("Fit Earth");
   await tap("Light");
-  for (let i = 0; i < 4; i++) await tap("Zoom in");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Equal");
   expect(requests).toHaveLength(0);
 
   const globalImage = page.waitForResponse((r) => r.url().endsWith("/earth-4096.webp") && r.ok());

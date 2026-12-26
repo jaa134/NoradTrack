@@ -1,16 +1,16 @@
 import type { Surface } from "../composables/useCanvas";
 import { rad, dot, normal, sunAt, type Place } from "../lib/orbit";
 import { frameSky, overheadPoint } from "../lib/horizon";
+import { fitPlot, labelMargin, type PlotFrame } from "../lib/plotViewport";
 import { narrowWidth, shortHeight } from "./viewport";
 
 const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
 type SkyViewport = {
   center: number;
-  bearing: number;
-  chart: boolean;
+  projectChart?: (fit: PlotFrame) => PlotFrame;
   controlsBottom: number;
-  card?: Pick<HTMLElement, "offsetTop" | "offsetLeft">;
+  card?: Pick<HTMLElement, "offsetTop" | "offsetLeft" | "offsetWidth">;
   timelineTop?: number;
   explorer: Pick<HTMLElement, "offsetLeft" | "offsetWidth"> | null;
   place: Place | null;
@@ -20,7 +20,7 @@ type SkyViewport = {
 // Paint the fixed horizon or overhead grid. The stars and pass must use this same projection.
 export function skyBackdrop(
   { ctx, w, h }: Surface,
-  { center, bearing, chart, controlsBottom, card, timelineTop, explorer, place, time }: SkyViewport,
+  { center, projectChart, controlsBottom, card, timelineTop, explorer, place, time }: SkyViewport,
 ) {
   const compact = h <= shortHeight;
   const stacked = compact ? w <= 490 : w <= narrowWidth;
@@ -66,41 +66,64 @@ export function skyBackdrop(
   }
 
   const { span, x, y } = frameSky(w, h, center, top, base);
-  const r = Math.min(w * 0.385, compact || stacked ? space / 2 - 8 : (space + 12) * 0.47);
-  const middle = top + space / 2;
+
+  function chartFrame() {
+    const fit = fitPlot(w, controlsBottom, controlsBottom ? lowerEdge : h);
+    if (!card || !controlsBottom || stacked) return fit;
+
+    // Keep the rings centered unless the corner of the card would cover them.
+    const right = card.offsetLeft + card.offsetWidth;
+    const clearance = Math.hypot(Math.max(0, fit.x - right), Math.max(0, card.offsetTop - fit.y));
+    if (clearance >= fit.radius + labelMargin) return fit;
+
+    if (!compact) return fitPlot(w, controlsBottom, card.offsetTop);
+
+    // On a landscape phone the available space is beside the card.
+    const beside = fitPlot(w, controlsBottom, lowerEdge, w - right - card.offsetLeft);
+    beside.x = Math.max(beside.x, right + beside.radius + labelMargin);
+    return beside;
+  }
+
+  const chart = projectChart?.(chartFrame());
 
   const point = (az: number, el: number): [number, number] => {
     if (!chart) return [x(az), y(el)];
-    const [a, b] = overheadPoint(az, el, bearing, r);
-    return [w / 2 + a, middle + b];
+    const [a, b] = overheadPoint(az, el, chart.radius);
+    return [chart.x + a, chart.y + b];
   };
 
   if (chart) {
-    const bg = ctx.createRadialGradient(w / 2, middle, 0, w / 2, middle, r);
+    const { x: cx, y: cy, radius: r } = chart;
+    const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
     bg.addColorStop(0, "#060f1f");
     bg.addColorStop(0.8, "#0c2037");
     bg.addColorStop(1, "#244359");
     ctx.fillStyle = bg;
     ctx.beginPath();
-    ctx.arc(w / 2, middle, r, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
 
     for (const el of [0, 30, 60]) {
       ctx.beginPath();
-      ctx.arc(w / 2, middle, r * (1 - el / 90), 0, Math.PI * 2);
+      ctx.arc(cx, cy, r * (1 - el / 90), 0, Math.PI * 2);
       stroke(el ? "#ffffff2e" : "#7e9fba");
     }
 
     for (let i = 0; i < 8; i++) {
       ctx.beginPath();
-      ctx.moveTo(w / 2, middle);
+      ctx.moveTo(cx, cy);
       ctx.lineTo(...point(i * 45, 0));
       stroke("#ffffff20");
-      labels(dirs[i]!, ...point(i * 45, (-90 * 18) / r), i % 2 ? "#a8c1d2" : "#e4f7ff");
+      labels(dirs[i]!, ...point(i * 45, (-90 * 12) / r), i % 2 ? "#a8c1d2" : "#e4f7ff");
     }
 
-    if (r > 88)
-      for (const el of [30, 60, 90]) labels(el + "°", w / 2 + 14, middle - r * (1 - el / 90) - 9, "#a1b9cf", 11);
+    if (r > 88) {
+      for (const el of [30, 60, 90]) {
+        const row = cy - r * (1 - el / 90) - 9;
+        labels(el + "°", cx + 14, row, "#a1b9cf", 11);
+        scaleLabels.push([cx + 14, row]);
+      }
+    }
   } else {
     const elevation = place ? Math.asin(dot(normal(place), sunAt(time))) / rad : -12;
     const daylight = Math.max(0, Math.min(1, (elevation + 9) / 20));
@@ -138,7 +161,7 @@ export function skyBackdrop(
 
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, w, h);
-    // In landscape the card covers the left edge. Leave room for the fullscreen button on the right.
+    // In landscape the card covers the left edge. Draw the elevation scale on the right.
     const rightScale = compact && !stacked && controlsBottom && card?.offsetTop;
     const sidebar = w > narrowWidth && !compact && explorer?.offsetWidth;
     const scaleX = rightScale

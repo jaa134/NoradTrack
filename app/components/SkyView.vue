@@ -1,20 +1,10 @@
 <script setup lang="ts">
-  import { satelliteName } from "../lib/display";
-  import {
-    PhCompass,
-    PhCrosshair,
-    PhCamera,
-    PhMountains,
-    PhArrowClockwise,
-    PhArrowRight,
-    PhCaretLeft,
-  } from "@phosphor-icons/vue";
-  import { endLabel } from "../lib/planner";
+  import { PhCompass, PhCamera, PhMountains, PhArrowRight } from "@phosphor-icons/vue";
   import { useCanvas, type Surface } from "../composables/useCanvas";
+  import { usePlotNavigation } from "../composables/usePlotNavigation";
   import { useTracker } from "../stores/tracker";
-  import { compass } from "../lib/orbit";
   import { skyBackdrop } from "../rendering/skyBackdrop";
-  import { frameSky, relative, skySegment, wrap } from "../lib/horizon";
+  import { frameSky, overheadPoint, relative, skySegment, wrap } from "../lib/horizon";
   import { paintSky, skyCache } from "../lib/sky";
 
   const sky = skyCache();
@@ -22,15 +12,13 @@
   const props = defineProps<{ summary?: HTMLElement; indicators?: HTMLElement }>();
 
   const surface = ref<HTMLCanvasElement>();
-  const guide = ref<HTMLElement>();
   const controls = ref<HTMLElement>();
   let explorer: HTMLElement | null = null;
   let timeline: HTMLElement | null = null;
 
   const resume = s.skyAim.id === s.selected && !s.passWindow;
 
-  const bearing = ref(s.skyAim.bearing),
-    following = ref(resume ? s.skyAim.following : true);
+  const following = ref(resume ? s.skyAim.following : true);
 
   let target = 0,
     center = 0;
@@ -39,58 +27,20 @@
   let reduced = false;
 
   const current = computed(() => (s.place && s.detail && s.detail.el >= 0 ? s.detail : null));
-
-  const hint = computed(() =>
-    !s.place
-      ? "Choose an observation point"
-      : !s.selected
-        ? "Select a satellite"
-        : !s.detail
-          ? "Updating position…"
-          : "Below your horizon",
-  );
-
-  const caption = computed(() =>
-    current.value
-      ? compass(current.value.az) +
-        " · " +
-        (Math.round(current.value.az) % 360) +
-        "° az · " +
-        Math.round(current.value.el) +
-        "° up"
-      : "",
-  );
-
   const arc = computed(() => skySegment(s.skyArc, s.passWindow));
-
-  const bearingName = (az: number) =>
-    ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"][
-      Math.round((az + 360) / 45) % 8
-    ];
-
-  const instruction = computed(() => {
-    const pass = s.passWindow;
-    if (!pass) return "";
-    if (!pass.visible) return "Outside the viewing conditions";
-    const seconds = Math.max(0, Math.ceil((pass.end.time - s.time) / 1000));
-    if (!seconds) return endLabel(pass);
-    const remaining = seconds < 60 ? seconds + "s" : Math.floor(seconds / 60) + "m " + (seconds % 60) + "s";
-    return (pass.endReason === "shadow" ? "Shadow in " : "Window ends in ") + remaining;
-  });
 
   const request = useCanvas(surface, draw, () => {
     const main = surface.value?.closest("main");
     explorer = main?.querySelector<HTMLElement>(".actions") ?? null;
     timeline = main?.querySelector("footer") ?? null;
-    return [
-      surface.value?.parentElement,
-      controls.value,
-      explorer,
-      timeline,
-      guide.value,
-      props.summary,
-      props.indicators,
-    ];
+    return [surface.value?.parentElement, controls.value, explorer, timeline, props.summary, props.indicators];
+  });
+
+  const plot = usePlotNavigation(request, () => {
+    const target = current.value ?? s.passWindow?.peak;
+    if (!target) return;
+    const [x, y] = overheadPoint(target.az, target.el);
+    return { x, y };
   });
 
   function aimAtObject() {
@@ -105,14 +55,17 @@
     request();
   }
 
+  defineExpose({ following, follow });
+
   function switchChart(chart: boolean) {
     s.skyChart = chart;
+    drag = null;
     if (!chart) follow();
     request();
   }
 
   function begin(e: PointerEvent) {
-    if (s.skyChart || !e.isPrimary) return;
+    if (!e.isPrimary) return;
     const canvas = surface.value!;
     canvas.setPointerCapture(e.pointerId);
 
@@ -132,7 +85,11 @@
     request();
   }
 
-  function key(e: KeyboardEvent) {
+  function endDrag() {
+    drag = null;
+  }
+
+  function horizonKey(e: KeyboardEvent) {
     if (e.key === "Home") {
       follow();
       return;
@@ -142,14 +99,18 @@
     if (!d) return;
     e.preventDefault();
 
-    if (s.skyChart) bearing.value = wrap(bearing.value + d * 90);
-    else {
-      following.value = false;
-      target = wrap(target + d * 15);
-    }
-
+    following.value = false;
+    target = wrap(target + d * 15);
     request();
   }
+
+  const horizonEvents = {
+    keydown: horizonKey,
+    pointerdown: begin,
+    pointermove: dragSky,
+    pointerup: endDrag,
+    pointercancel: endDrag,
+  };
 
   function bottom(element?: HTMLElement) {
     return element?.offsetHeight ? element.offsetTop + element.offsetHeight : 0;
@@ -169,12 +130,11 @@
     const { point, labels, circle, stroke, scaleLabels } = skyBackdrop(
       { ctx, w, h },
       {
-        chart,
+        projectChart: chart ? plot.project : undefined,
         center,
-        bearing: bearing.value,
         explorer,
         controlsBottom: Math.max(bottom(controls.value), bottom(props.indicators)),
-        card: guide.value ?? props.summary,
+        card: props.summary,
         timelineTop: timeline?.offsetTop,
         place: s.place,
         time: s.time,
@@ -245,9 +205,12 @@
     if (current.value) {
       const pt = current.value,
         [a, b] = point(pt.az, pt.el);
-      const clipped = a < 12 || a > w - 12;
 
-      if (clipped) {
+      if (chart && (b < 12 || b > h - 12)) {
+        const above = b < h / 2;
+        const x = Math.max(14, Math.min(w - 14, a));
+        labels(above ? "▲" : "▼", x, above ? 16 : h - 16, "#87fce7", 18);
+      } else if (a < 12 || a > w - 12) {
         labels(a < 12 ? "◀" : "▶", a < 12 ? 14 : w - 14, b, "#87fce7", 18);
       } else {
         const glow = ctx.createRadialGradient(a, b, 1, a, b, 26);
@@ -284,7 +247,6 @@
       () => s.skyChart,
       () => s.skyArc,
       () => s.passWindow,
-      bearing,
     ],
     () => {
       aimAtObject();
@@ -293,9 +255,10 @@
   );
 
   watch([() => s.selected, () => s.passWindow, () => s.place], follow);
+  watch([() => s.skyChart, () => s.selected, () => s.passWindow, () => s.place], plot.reset);
 
   onBeforeUnmount(() => {
-    if (!s.passWindow) s.skyAim = { id: s.selected, following: following.value, bearing: bearing.value, center };
+    if (!s.passWindow) s.skyAim = { id: s.selected, following: following.value, center };
   });
 </script>
 
@@ -306,14 +269,10 @@
     tabindex="0"
     :aria-label="
       s.skyChart
-        ? 'Sky chart. Center is directly overhead.'
+        ? 'Sky chart. North up, east left. Pinch or use plus and minus to zoom. Drag or use arrows to pan. Home resets the view.'
         : 'Horizon view. Drag or use arrows to change bearing. Home follows the satellite.'
     "
-    @keydown="key"
-    @pointerdown="begin"
-    @pointermove="dragSky"
-    @pointerup="drag = null"
-    @pointercancel="drag = null"
+    v-on="s.skyChart ? plot.events : horizonEvents"
   />
 
   <div
@@ -345,61 +304,20 @@
       <PhCamera size="17" />
       Finder
     </button>
-
-    <button
-      v-if="s.skyChart"
-      class="icon"
-      aria-label="Rotate sky chart"
-      @click="bearing = (bearing + 90) % 360"
-    >
-      <PhArrowClockwise size="17" />
-    </button>
-    <button
-      v-else
-      class="icon"
-      aria-label="Follow satellite"
-      title="Follow satellite"
-      :aria-pressed="following"
-      @click="follow"
-    >
-      <PhCrosshair size="18" />
-    </button>
   </div>
 
-  <div
-    v-if="!s.panel && s.passWindow"
-    ref="guide"
-    class="pass-guide glass"
-  >
-    <button
-      class="pass-back"
-      aria-label="Back to forecasts"
-      @click="s.panel = 'Passes'"
-    >
-      <PhCaretLeft />
-      <b>{{ satelliteName(s.selected, s.selectedInfo?.name) }}</b>
-    </button>
+  <PlotReset
+    v-if="s.skyChart"
+    :zoom="plot.zoom.value"
+    @reset="plot.reset"
+  />
 
-    <span>Pass preview</span>
-    <strong v-if="current">Look {{ bearingName(current.az) }} · {{ Math.round(current.el) }}° up</strong>
-    <strong v-else>{{ hint }}</strong>
-    <small>{{ instruction }}</small>
-  </div>
   <div
-    v-else-if="!s.panel && (current || !s.place || !s.selected)"
+    v-if="!s.panel && (!s.place || !s.selected)"
     class="sky-readout glass"
   >
-    <template v-if="current">
-      <span>{{ caption }}</span>
-      <small>
-        {{ current.lit ? "Sunlit" : "In Earth’s shadow" }}
-      </small>
-    </template>
-    <button
-      v-else
-      @click="s.panel = s.place ? 'Search' : 'Location'"
-    >
-      {{ hint }}
+    <button @click="s.panel = s.place ? 'Search' : 'Location'">
+      {{ s.place ? "Select a satellite" : "Choose an observation point" }}
       <PhArrowRight />
     </button>
   </div>

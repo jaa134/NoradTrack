@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseCatalog } from "../../app/lib/orbit";
 import { useTracker } from "../../app/stores/tracker";
 import { WorkerStub } from "../fixtures/worker";
+import { findPasses } from "../fixtures/passes";
 import { readFileSync } from "node:fs";
 
 const example = readFileSync(new URL("../fixtures/denver.csv", import.meta.url), "utf8");
@@ -167,6 +168,77 @@ describe("catalog updates", () => {
     expect(worker.last).toMatchObject({ compact: true, indices: [0], sky: true, interpolate: false });
     worker.reply({ type: "frame", generation: worker.last.generation, result: { ...frame, count: 1, slots: [0] } });
     expect(s.data?.slots).toEqual([0]);
+
+    s.showPath = false;
+    await nextTick();
+    expect(worker.last).toMatchObject({ type: "frame", sky: false, path: false });
+    worker.reply({ type: "frame", generation: worker.last.generation, result: frame });
+
+    s.showPath = true;
+    await nextTick();
+    expect(worker.last).toMatchObject({ type: "frame", sky: true, path: false });
+  });
+
+  it("keeps the chosen Finder path across a time jump but drops the outdated satellite position", async () => {
+    const worker = await load();
+    const place = { lat: 39.75, lon: -105 };
+    const upcoming = findPasses(parseExample, place, epoch).find((p) => p.visible)!;
+    const pass = { ...upcoming, id: frame.id };
+    const sky = [pass.start, pass.peak, pass.end];
+    const first = worker.last;
+
+    s.observe(place);
+    s.openFinder(pass);
+    await nextTick();
+    worker.reply({ type: "frame", result: frame, generation: first.generation, sky });
+    expect(s.skyArc).toEqual([]);
+    expect(worker.last.sky).toEqual({ start: pass.start.time, end: pass.end.time });
+
+    const { generation } = worker.last;
+    s.time = pass.peak.time;
+    worker.reply({ type: "frame", generation, result: frame, sky });
+    expect(s.skyArc).toEqual(sky);
+    expect(s.data).toBeNull();
+    expect(worker.last).toMatchObject({ generation, time: pass.peak.time });
+
+    worker.reply({ type: "frame", generation, result: { ...frame, time: pass.peak.time } });
+    expect(s.data?.time).toBe(pass.peak.time);
+    expect(s.skyArc).toEqual(sky);
+  });
+
+  it("invalidates in-flight paths when hidden and resamples the paused pass when enabled again", async () => {
+    const worker = await load();
+    const place = { lat: 39.75, lon: -105 };
+    const pass = { ...findPasses(parseExample, place, epoch)[0]!, id: frame.id };
+    const sky = [pass.start, pass.peak, pass.end];
+    const first = worker.last;
+    s.observe(place);
+    s.previewPass(pass);
+    s.openFinder();
+    await nextTick();
+    worker.reply({ type: "frame", result: frame, generation: first.generation });
+    const preview = worker.last;
+    expect(preview.sky).toEqual({ start: pass.start.time, end: pass.end.time });
+
+    s.showPath = false;
+    await nextTick();
+    const result = { ...frame, time: pass.peak.time };
+    worker.reply({ type: "frame", generation: preview.generation, result, sky });
+    expect(worker.last.sky).toBe(false);
+    expect(s.skyArc).toEqual([]);
+    worker.reply({ type: "frame", generation: worker.last.generation, result });
+
+    s.showPath = true;
+    await nextTick();
+    expect(worker.last.sky).toEqual(preview.sky);
+    expect(worker.last.generation).toBeGreaterThan(preview.generation);
+    worker.reply({ type: "frame", generation: worker.last.generation, result, sky });
+    expect(s.skyArc).toEqual(sky);
+
+    s.finder = false;
+    await nextTick();
+    expect(worker.last.sky).toBe(true);
+    expect(s.skyArc).toEqual([]);
   });
 
   it("keeps a healthy worker when an update is truncated", async () => {

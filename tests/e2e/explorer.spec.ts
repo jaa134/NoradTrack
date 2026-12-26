@@ -40,7 +40,7 @@ test("timeline dates, keyboard focus and compact layouts", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 660 });
     await expect(button("All satellites")).toBeVisible();
     await expect(button("Tonight")).toBeVisible();
-    await reachable(".actions .chip, .actions .search, .head-tools .icon");
+    await reachable(".actions .chip, .actions .search, .head-tools .icon:visible");
     await capture("narrow");
     await page.setViewportSize({ width: 820, height: 390 });
     await capture("landscape");
@@ -52,9 +52,9 @@ test("timeline dates, keyboard focus and compact layouts", async ({ page }) => {
       [47, 47],
     ] as const) {
       await client.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 21, left, right } });
-      await reachable(".actions .search, .actions .chip, nav button, .tools button, .immersive");
+      await reachable(".actions .search, .actions .chip, nav button, .head-tools button:visible");
       const rects = await page
-        .locator(".actions, .head-tools, .tools, .summary, .immersive, footer")
+        .locator(".actions, .head-tools, .summary, footer")
         .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().toJSON()));
 
       for (const rect of rects) {
@@ -136,7 +136,7 @@ test("layer settings and map controls remain usable with an alert", async ({ pag
     const client = await page.context().newCDPSession(page);
     await client.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: 34, left: 0, right: 0 } });
     await tap("Globe");
-    await reachable(".actions .chip, .head-tools button, .indicators .warning");
+    await reachable(".actions .chip, .head-tools button:visible, .indicators .warning");
     await tap("Ride");
     await reachable(".ride-controls button, .indicators .warning");
     await tap("Map");

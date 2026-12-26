@@ -62,6 +62,7 @@ test("Tonight exports a reminder, previews a sighting and restores the weekly fi
   await expect(page.locator(".pass-guide")).toBeVisible();
   await expect(page.locator(".pass-range .ticks button").nth(1)).toHaveAttribute("aria-pressed", "true");
   await capture("preview");
+  if (mobile) await tap("Layer settings");
   await tap("Hide controls");
   await expect(page.locator(".pass-guide")).toBeHidden();
   await tap("Show controls");
@@ -77,7 +78,7 @@ test("Tonight exports a reminder, previews a sighting and restores the weekly fi
       { width: 820, height: 390 },
     ]) {
       await page.setViewportSize(viewport);
-      await reachable(".pass-range input, .pass-range .ticks button, .pass-back, .immersive");
+      await reachable(".pass-range input, .pass-range .ticks button, .pass-back");
       const metrics = await page.locator(".pass-range").evaluate((range) => {
         const buttons = [...range.querySelectorAll("button")].map((el) => el.getBoundingClientRect());
         return {
@@ -92,7 +93,7 @@ test("Tonight exports a reminder, previews a sighting and restores the weekly fi
     await capture("landscape-pass");
   } else {
     await page.setViewportSize({ width: 890, height: 620 });
-    await reachable(".pass-back, .immersive, .ride-controls button");
+    await reachable(".pass-back, .ride-controls button");
   }
 
   await page.setViewportSize(viewport);
@@ -173,6 +174,39 @@ test("the opening selection leads directly to its next Sky preview", async ({ pa
 
   await tap("Go live");
   await expect(card.locator(".opportunity-action")).toBeVisible();
+});
+
+test("Tonight shows a one-decimal magnitude for each ranked sighting and explains the scale", async ({ page }) => {
+  await openTracker(page);
+  const { tap, observe, mobile } = controls(page);
+  await observe();
+  await tap("Tonight");
+  if (mobile) await page.setViewportSize({ width: 320, height: 640 });
+
+  const estimates = page.locator(".planner .pass small");
+  await expect(estimates.first()).toBeVisible();
+  await expect(page.locator(".planner [role=status]")).toHaveCount(0);
+  const labels = await estimates.allInnerTexts();
+  expect(labels.length).toBeGreaterThan(1);
+  for (const label of labels) expect(label).toMatch(/(Bright|Moderate|Faint) · est\. mag -?\d+\.\d$/);
+  expect(new Set(labels.map((label) => label.split(" ").at(-1))).size).toBeGreaterThan(1);
+
+  const help = page.locator(".planner details");
+  await help.getByText("What counts as a sighting?").click();
+  await expect(help.getByText("Magnitude (mag)", { exact: true })).toBeVisible();
+  await expect(help).toContainText("Lower numbers mean brighter objects");
+
+  await tap("Next 24 hours");
+  const rows = page.locator(".forecast-entry");
+  await expect(rows.first()).toBeVisible();
+  const summaries = await rows.locator(".pass small:last-child").allInnerTexts();
+  expect(summaries.length).toBeGreaterThan(0);
+  for (const summary of summaries) expect(summary).toMatch(/(Bright|Moderate|Faint) · est\. mag -?\d+\.\d · /);
+
+  await page.getByLabel("Possible sightings only").uncheck();
+  const excluded = rows.filter({ hasText: "Outside viewing filters" });
+  await expect(excluded.first()).toBeVisible();
+  await expect(excluded.filter({ hasText: "est. mag" })).toHaveCount(0);
 });
 
 test("crowded Tonight markers offer a separate 44px target for each sighting", async ({ page }) => {

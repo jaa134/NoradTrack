@@ -1,10 +1,20 @@
 <script setup lang="ts">
   import { satelliteName, timestamp } from "../lib/display";
-  import { PhX, PhStar, PhArrowRight, PhMapPin, PhCheck, PhMagnifyingGlass } from "@phosphor-icons/vue";
+  import {
+    PhX,
+    PhStar,
+    PhArrowRight,
+    PhArrowsOutSimple,
+    PhMapPin,
+    PhCheck,
+    PhMagnifyingGlass,
+  } from "@phosphor-icons/vue";
   import { dayMs } from "../lib/catalogPolicy";
   import { useTracker } from "../stores/tracker";
   import credits from "../assets/data/credits.txt?raw";
   import { featured, type Group } from "../lib/orbit";
+
+  defineEmits<{ hideControls: [] }>();
 
   const s = useTracker();
 
@@ -207,6 +217,13 @@
     </template>
     <template v-else-if="s.panel === 'Layers'">
       <LayerPanel />
+      <button
+        class="row hide-controls"
+        @click="$emit('hideControls')"
+      >
+        Hide controls
+        <PhArrowsOutSimple />
+      </button>
     </template>
     <template v-else-if="s.panel === 'Location'">
       <ObserverPanel />
@@ -256,7 +273,7 @@
       <p>
         Sky uses calculated bearings, elevations and catalog stars. The sky backdrop, auroras and lightning are
         illustrative. NASA daily clouds use a dated Aqua MODIS composite with simulated depth and detail. The center of
-        Chart is directly overhead.
+        the rings in Chart is directly overhead.
       </p>
       <p>
         Chase adapts the ISS model from NASA Johnson Space Center’s Integrated Graphics, Operations, and Analysis

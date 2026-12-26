@@ -146,6 +146,7 @@ export function forecasts(deps: {
         ids: ids.filter(Boolean),
         days: range,
         minimum: minimum.value,
+        finder: finder.value,
         place: { ...place.value },
         time: Date.now(),
         trains,

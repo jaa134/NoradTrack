@@ -9,24 +9,8 @@
 
   const s = useTracker();
 
-  const {
-    tab,
-    single,
-    filter,
-    day,
-    active,
-    site,
-    localDay,
-    dates,
-    old,
-    mag,
-    sec,
-    night,
-    upcoming,
-    ranked,
-    next,
-    pick,
-  } = useSightings(s);
+  const { tab, single, filter, day, active, localDay, dates, old, sec, night, upcoming, ranked, next, pick } =
+    useSightings(s);
 
   const name = (p: Sighting) =>
     p.train ? "Starlink train · " + p.train.length : satelliteName(p.id, s.byID.get(p.id)?.name);
@@ -56,6 +40,13 @@
   function duration(p: Sighting) {
     const t = Math.round((p.end.time - p.start.time) / 1000);
     return Math.floor(t / 60) + "m " + (t % 60) + "s";
+  }
+
+  function forecastSummary(p: Sighting) {
+    if (!p.visible) return "Outside viewing filters";
+
+    const { light, magnitude } = assess(p, s.place!);
+    return `${light} · est. mag ${magnitude.toFixed(1)} · ${endLabel(p)}`;
   }
 
   const card = ref<HTMLElement>();
@@ -210,7 +201,7 @@
         </div>
       </div>
 
-      <div class="brightness">{{ pick.light }} · est. magnitude {{ mag(pick.p) }}</div>
+      <div class="brightness">{{ pick.light }} · est. magnitude {{ pick.magnitude.toFixed(1) }}</div>
 
       <small
         v-if="old(pick.p)"
@@ -320,7 +311,7 @@
       <h3>Ranked sightings · {{ ranked.length }}</h3>
 
       <button
-        v-for="{ p, light } in ranked"
+        v-for="{ p, light, magnitude } in ranked"
         :key="p.id + '-' + p.start.time"
         class="pass"
         @click="preview(p)"
@@ -333,7 +324,7 @@
           {{ clock(p.start.time) }} · {{ compass(p.start.az) }} → {{ compass(p.end.az) }} · {{ Math.round(p.peak.el) }}°
           up
         </span>
-        <small>{{ duration(p) }} · {{ light }} estimate</small>
+        <small>{{ duration(p) }} · {{ light }} · est. mag {{ magnitude.toFixed(1) }}</small>
       </button>
     </template>
 
@@ -355,9 +346,17 @@
 
       <p>
         Selected, saved and featured objects in low orbit must be sunlit and at least {{ s.minimum }}° up with the Sun
-        at least 6° below your horizon. Brightness is a rough comparison using distance, phase and assumed size. Lower
-        magnitude means brighter. Partial shadow dims the estimate. Generic satellites share a reference brightness, so
-        estimates may be off by several magnitudes. Weather, reflections and obstructions can change visibility.
+        at least 6° below your horizon. Weather and obstructions can still affect visibility.
+      </p>
+
+      <p>
+        <strong>Magnitude (mag)</strong> measures how bright a satellite appears from your location. Lower numbers mean
+        brighter objects. A satellite at magnitude −1 looks brighter than one at magnitude 2.
+      </p>
+
+      <p>
+        We estimate brightness at the peak of each pass using distance, lighting angle, shadow and assumed size.
+        Reflections and uncertainty about a satellite’s size can change the result by several magnitudes.
       </p>
 
       <p>
@@ -441,14 +440,7 @@
           {{ clock(p.peak.time) }} → {{ compass(p.end.az) }}
         </small>
 
-        <small>
-          {{
-            p.visible
-              ? assess(p, s.place!).light + " · est. mag " + mag(p) + " · " + endLabel(p)
-              : "Outside viewing filters"
-          }}
-          {{ old(p) ? " · Older orbit" : "" }}
-        </small>
+        <small>{{ forecastSummary(p) }}{{ old(p) ? " · Older orbit" : "" }}</small>
       </button>
 
       <div

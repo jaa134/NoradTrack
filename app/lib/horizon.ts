@@ -27,9 +27,9 @@ export function skySegment(arc: Sample[], pass: Pass | null) {
   return times.sort((a, b) => a.time - b.time);
 }
 
-// An upward-looking chart reverses the horizontal compass axis.
-export function overheadPoint(az: number, el: number, orientation: number, radius: number) {
-  const r = radius * (1 - el / 90),
-    a = (az - orientation) * rad;
-  return [-r * Math.sin(a), -r * Math.cos(a)] as const;
+// Both plots look up at the sky with north at the top and east on the left.
+export function overheadPoint(az: number, el: number, radius = 1) {
+  const distance = radius * (1 - el / 90);
+  const angle = az * rad;
+  return [-distance * Math.sin(angle), -distance * Math.cos(angle)] as const;
 }

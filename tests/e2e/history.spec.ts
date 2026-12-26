@@ -121,7 +121,7 @@ test("a missing satellite is corrected without adding history or losing the rest
   await expect(page).toHaveURL(previousUrl);
 });
 
-test.describe("narrow timeline", () => {
+test.describe("responsive timeline", () => {
   test.use({ viewport: { width: 320, height: 640 }, timezoneId: "Asia/Kathmandu" });
 
   test("a long time zone stays clear of playback controls when paused", async ({ page }) => {
@@ -132,6 +132,42 @@ test.describe("narrow timeline", () => {
     const bounds = (await clock.boundingBox())!;
     const play = (await controls(page).button("Play").boundingBox())!;
     expect(bounds.x + bounds.width).toBeLessThan(play.x);
+  });
+
+  test("live and pass timelines separate the speed selector from the slider", async ({ page }) => {
+    await openTracker(page);
+    const { observe, reachable } = controls(page);
+    await observe();
+
+    async function checkSpacing() {
+      for (const size of [
+        { width: 491, height: 320 },
+        { width: 568, height: 320 },
+        { width: 844, height: 390 },
+        { width: 831, height: 571 },
+        { width: 1360, height: 860 },
+      ]) {
+        await page.setViewportSize(size);
+        await reachable("footer .live, .timestamp, .playback select, .scrub input");
+
+        const gaps = await page.locator("footer").evaluate((footer) => {
+          const box = (selector: string) => footer.querySelector(selector)!.getBoundingClientRect();
+          return [
+            box(".timestamp").left - box(".live").right,
+            box(".playback").left - box(".timestamp").right,
+            box(".scrub input").left - box(".playback select").right,
+          ];
+        });
+
+        expect(Math.min(...gaps)).toBeGreaterThanOrEqual(12);
+        expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
+      }
+    }
+
+    await checkSpacing();
+    await page.locator(".opportunity-action").click();
+    await expect(page.locator(".pass-range")).toBeVisible();
+    await checkSpacing();
   });
 
   test("the day and week scales leave space for Now in landscape", async ({ page }) => {

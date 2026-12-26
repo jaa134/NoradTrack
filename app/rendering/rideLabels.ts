@@ -6,7 +6,7 @@ import { rideLabelLayout, labelLimit, type Bounds } from "./rideLabelLayout";
 function observeControls(host: HTMLElement, request: () => void) {
   const root = host.closest("main")!;
   const selector =
-    "header, .actions, .drawer, .summary, .ride-controls, .ride-meta, .indicators, .time-extra, footer, nav, .immersive, .cinema-button";
+    "header, .actions, .drawer, .summary, .ride-controls, .ride-meta, .indicators, .time-extra, footer, nav";
   const bounds: Bounds[] = [];
   const resize = new ResizeObserver(() => {
     bounds.length = 0;

@@ -1,14 +1,9 @@
 <script setup lang="ts">
-  import { satelliteName, locationLabel, clock } from "./lib/display";
+  import { locationLabel } from "./lib/display";
   import {
     PhMagnifyingGlass,
     PhSlidersHorizontal,
-    PhStar,
-    PhX,
-    PhPlus,
-    PhMinus,
-    PhCrosshair,
-    PhCaretRight,
+    PhGlobe,
     PhMapPin,
     PhInfo,
     PhArrowsOutSimple,
@@ -18,13 +13,9 @@
     PhSidebar,
     PhStack,
     PhTarget,
-    PhSun,
-    PhNavigationArrow,
-    PhMoon,
   } from "@phosphor-icons/vue";
   import { useTracker } from "./stores/tracker";
   import { catalogLimits } from "./lib/catalogPolicy";
-  import { compass } from "./lib/orbit";
   import { useExplorerControls } from "./composables/useExplorerControls";
   import { useExplorerHistory } from "./composables/useExplorerHistory";
   import { views } from "./lib/views";
@@ -35,37 +26,25 @@
   onBeforeUnmount(s.stop);
   useExplorerHistory(s);
 
-  const { clean, collapsed, expanded, closeTimelineOutside, setTimeline, toggleClean, pass, playPause, open, onMode } =
-    useExplorerControls(s);
+  const {
+    clean,
+    collapsed,
+    expanded,
+    showFitEarth,
+    closeTimelineOutside,
+    setTimeline,
+    toggleClean,
+    pass,
+    playPause,
+    open,
+    onMode,
+  } = useExplorerControls(s);
 
-  const summary = ref<HTMLElement>();
+  const summary = useTemplateRef<{ element?: HTMLElement }>("summary");
+  const sky = useTemplateRef("sky");
   const indicators = ref<HTMLElement>();
 
-  const selectedName = computed(() =>
-    s.selectedInfo ? satelliteName(s.selected, s.selectedInfo.name) : "No selection",
-  );
-
-  const skyForecast = computed(() => s.mode === "Sky" && s.live && s.place && s.detail && s.detail.el < 0);
-  const nextPass = computed(() => (skyForecast.value && s.target && s.target.start.time > s.now ? s.target : null));
-
-  const untilPass = computed(() => {
-    if (!nextPass.value) return "";
-    const mins = Math.ceil((nextPass.value.start.time - s.now) / 60000);
-    return mins < 60 ? mins + " min" : Math.floor(mins / 60) + "h " + (mins % 60) + "m";
-  });
-
-  function openForecast() {
-    if (nextPass.value) s.previewPass(nextPass.value);
-    else {
-      s.planner.single = true;
-      s.planner.day = "";
-      s.planner.tab = "7 days";
-      s.days = 7;
-      s.planner.filter = true;
-      s.planner.scroll = 0;
-      s.panel = "Passes";
-    }
-  }
+  const showTour = computed(() => s.webgl && (s.mode === "Globe" || s.mode === "Ride"));
 
   const groupName = computed(
     () =>
@@ -127,7 +106,8 @@
       <LazyMapView v-else-if="s.mode === 'Map'" />
       <LazySkyView
         v-else-if="s.mode === 'Sky'"
-        :summary="summary"
+        ref="sky"
+        :summary="summary?.element"
         :indicators="indicators"
       />
       <LazySpaceView
@@ -138,7 +118,7 @@
     </div>
 
     <header v-show="!clean">
-      <div class="brand">
+      <div class="header-start">
         <button
           class="toggle-side icon"
           :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
@@ -147,14 +127,16 @@
           <PhSidebar />
         </button>
 
-        <img
-          src="/orbit.svg"
-          width="36"
-          height="36"
-          alt=""
-        />
-        Norad
-        <span>Track</span>
+        <div class="brand">
+          <img
+            src="/orbit.svg"
+            width="36"
+            height="36"
+            alt=""
+          />
+          Norad
+          <span>Track</span>
+        </div>
       </div>
 
       <nav
@@ -176,8 +158,33 @@
       </nav>
 
       <div class="head-tools">
+        <div
+          v-if="!s.panel && (showFitEarth || showTour)"
+          class="camera-actions"
+        >
+          <button
+            v-if="showTour"
+            class="icon glass cinema-button"
+            title="Cinematic tour"
+            aria-label="Cinematic tour"
+            @click="s.startTour"
+          >
+            <PhFilmSlate />
+          </button>
+
+          <button
+            v-if="showFitEarth"
+            class="icon glass fit-earth"
+            title="Fit Earth"
+            aria-label="Fit Earth"
+            @click="s.homeToken++"
+          >
+            <PhGlobe />
+          </button>
+        </div>
+
         <button
-          class="icon glass"
+          class="icon glass location-button"
           aria-label="Choose observation location"
           title="Observer"
           :class="{ active: s.place }"
@@ -193,6 +200,15 @@
           @click="open('Layers', $event)"
         >
           <PhSlidersHorizontal />
+        </button>
+
+        <button
+          class="icon glass hide-controls"
+          aria-label="Hide controls"
+          title="Hide controls"
+          @click="toggleClean"
+        >
+          <PhArrowsOutSimple />
         </button>
 
         <button
@@ -226,11 +242,13 @@
       <button
         class="chip glass"
         :title="groupName"
+        :aria-label="groupName + ' · ' + s.mask.length.toLocaleString()"
         @click="open('Explore', $event)"
       >
         <span class="status-dot" />
         <PhStack size="18" />
         <span class="group-name">{{ groupName }}</span>
+        {{ " " }}
         <b>{{ s.mask.length.toLocaleString() }}</b>
       </button>
 
@@ -349,165 +367,27 @@
       :class="{ planner: s.panel === 'Passes' }"
       :aria-label="s.panel"
     >
-      <ControlPanel :key="s.panel" />
+      <ControlPanel
+        :key="s.panel"
+        @hide-controls="toggleClean"
+      />
     </aside>
 
-    <div
-      v-if="
-        !clean &&
-        !(s.mode === 'Sky' && pass) &&
-        !s.moonFocus &&
-        !s.polarFocus &&
-        s.mode !== 'Radar' &&
-        s.selectedInfo &&
-        !s.panel &&
-        !s.picking
-      "
+    <SatelliteSummary
+      v-if="!clean && !s.moonFocus && !s.polarFocus && s.selectedInfo && !s.panel && !s.picking"
       ref="summary"
-      class="summary glass"
-      :class="{ away: s.focusHint, opportunity: skyForecast }"
-    >
-      <button
-        class="quick"
-        @click="open('Details', $event)"
-      >
-        <small class="quick-meta">Tracking · NORAD {{ s.selected }}</small>
-        <span class="object-name">
-          <i></i>
-          <span class="object-text">{{ selectedName }}</span>
-          <PhCaretRight size="15" />
-        </span>
-
-        <small
-          v-if="s.focusHint && (s.mode === 'Globe' || s.mode === 'Map')"
-          class="where"
-        >
-          <PhNavigationArrow size="14" />
-          {{ s.focusHint }}
-        </small>
-        <small
-          v-else-if="skyForecast"
-          class="up-next"
-        >
-          {{ nextPass ? "Next sighting in " + untilPass : s.calculating ? "Checking passes…" : "Below the horizon" }}
-        </small>
-        <small v-else-if="s.mode === 'Sky'">
-          {{
-            !s.place
-              ? "Choose a location"
-              : !s.detail
-                ? "Updating…"
-                : s.detail.el < 0
-                  ? "Below the horizon"
-                  : compass(s.detail.az) +
-                    " " +
-                    (Math.round(s.detail.az) % 360) +
-                    "° · " +
-                    s.detail.el.toFixed(0) +
-                    "° up"
-          }}
-        </small>
-        <small v-else-if="s.detail">
-          <component
-            :is="s.detail.lit ? PhSun : PhMoon"
-            :size="15"
-          />
-          {{ Math.round(s.detail.height).toLocaleString() }} km up
-          <span>·</span>
-          {{ s.detail.speed.toFixed(2) }} km/s
-        </small>
-        <small v-else>{{ s.data?.id === s.selected ? "Position unavailable" : "Updating…" }}</small>
-      </button>
-
-      <button
-        v-if="s.focusHint && (s.mode === 'Globe' || s.mode === 'Map')"
-        class="icon recenter"
-        aria-label="Center selected satellite"
-        title="Center selected satellite"
-        @click="s.focusToken++"
-      >
-        <PhCrosshair />
-      </button>
-
-      <button
-        class="icon favorite"
-        aria-label="Toggle favorite"
-        :aria-pressed="s.saved.includes(s.selected)"
-        @click="s.toggleSaved(s.selected)"
-      >
-        <PhStar :weight="s.saved.includes(s.selected) ? 'fill' : 'regular'" />
-      </button>
-
-      <button
-        class="icon"
-        aria-label="Clear selection"
-        title="Clear selection"
-        @click="s.select(0, false)"
-      >
-        <PhX />
-      </button>
-
-      <button
-        v-if="skyForecast && (nextPass || !s.calculating)"
-        class="opportunity-action"
-        @click="openForecast"
-      >
-        <span v-if="nextPass"
-          >{{ clock(nextPass.start.time) }} · {{ compass(nextPass.start.az) }} · {{ Math.round(nextPass.peak.el) }}°
-          peak</span
-        >
-        <span v-else>{{ s.predictionError ? "Forecast unavailable" : "None in 24 hours" }}</span>
-        <strong>{{ nextPass ? "Preview" : "7 days" }} <PhCaretRight :size="14" /></strong>
-      </button>
-    </div>
-
-    <div
-      v-show="!clean && !s.moonFocus && !s.polarFocus"
-      v-if="s.mode === 'Globe' || s.mode === 'Map'"
-      class="tools glass"
-    >
-      <button
-        class="icon"
-        aria-label="Zoom in"
-        @click="s.zoomToken++"
-      >
-        <PhPlus />
-      </button>
-
-      <button
-        class="icon"
-        aria-label="Zoom out"
-        @click="s.zoomToken--"
-      >
-        <PhMinus />
-      </button>
-
-      <button
-        class="icon"
-        aria-label="Fit Earth"
-        @click="s.homeToken++"
-      >
-        <PhCrosshair />
-      </button>
-    </div>
+      :following="sky?.following"
+      @follow="sky?.follow()"
+      @details="open('Details', $event)"
+    />
 
     <button
-      v-if="s.webgl && !clean && !s.panel && (s.mode === 'Globe' || s.mode === 'Ride')"
-      class="cinema-button glass icon"
-      title="Cinematic tour"
-      aria-label="Cinematic tour"
-      @click="s.startTour"
-    >
-      <PhFilmSlate />
-    </button>
-
-    <button
-      v-if="!s.finder"
-      class="immersive glass icon"
-      :aria-label="s.cinematic ? 'Exit cinematic tour' : clean ? 'Show controls' : 'Hide controls'"
+      v-if="clean && !s.finder"
+      class="restore-controls glass icon"
+      :aria-label="s.cinematic ? 'Exit cinematic tour' : 'Show controls'"
       @click="toggleClean"
     >
-      <component :is="clean ? PhArrowsInSimple : PhArrowsOutSimple" />
+      <PhArrowsInSimple />
     </button>
 
     <TimeControls

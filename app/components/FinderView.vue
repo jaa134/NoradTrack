@@ -10,6 +10,7 @@
   import { direction, localAxes, paintSky, skyCache } from "../lib/sky";
   import { manualAxes, viewProjection } from "../lib/pointing";
   import { drawFinderRing, drawFinderTarget, drawTiltGuide, layoutFinderTarget } from "../rendering/finderTarget";
+  import { drawFinderPath, finderPath } from "../rendering/finderPath";
   import { useDeviceSession } from "../composables/useDeviceSession";
   import { finderDevices } from "../tracking/finderDevices";
   import { countdown } from "../lib/planner";
@@ -86,22 +87,29 @@
     alignmentMessage.value = "";
   }
 
-  const endedAt = ref<number | null>(null);
+  const completed = shallowRef<{ end: number; path: ReturnType<typeof finderPath> }>();
 
   watch(
     () => s.target,
     (_, previous) => {
-      if (previous && previous.id === s.selected && s.live && s.now >= previous.end.time)
-        endedAt.value = previous.end.time;
+      if (previous && previous.id === s.selected && s.live && s.now >= previous.end.time) {
+        completed.value = { end: previous.end.time, path: finderPath(s.skyArc, previous) };
+      }
     },
     { flush: "sync" },
   );
 
-  const guide = computed(() => finderGuide(s.now, s.live, s.target, endedAt.value, s.detail));
+  const guide = computed(() => finderGuide(s.now, s.live, s.target, completed.value?.end ?? null, s.detail));
   const phase = computed(() => guide.value.phase);
   const target = computed(() => guide.value.target);
   const upcomingStart = computed(() => (guide.value.isStart ? guide.value.target : null));
   const remaining = computed(() => guide.value.timer);
+
+  const path = computed(() => {
+    if (!s.showPath) return [];
+    if (phase.value === "Pass complete") return completed.value?.path ?? [];
+    return finderPath(s.skyArc, s.live ? s.target : s.passWindow);
+  });
 
   const targetName = computed(() =>
     upcomingStart.value ? "Start position" : satelliteName(s.selected, s.selectedInfo?.name),
@@ -249,6 +257,11 @@
       }
     }
 
+    if (!relative && status.value !== "interrupted" && (position || phase.value === "Pass complete")) {
+      const split = position && !guide.value.isStart ? position.time : s.time;
+      drawFinderPath(ctx, path.value, locate, split, projected);
+    }
+
     drawFinderRing(ctx, w / 2, h / 2, 19, "#e1f7ffab");
     drawFinderRing(ctx, w / 2, h / 2, 2, "#fff");
 
@@ -276,7 +289,7 @@
     request();
   });
 
-  watch([az, el, offset, field, () => s.data, () => s.target, () => s.showLines, () => s.showStars], request);
+  watch([az, el, offset, field, path, () => s.data, () => s.target, () => s.showLines, () => s.showStars], request);
 
   onBeforeUnmount(() => {
     document.removeEventListener("keydown", dismissSettings);
@@ -409,6 +422,14 @@
       </details>
 
       <h3>Sky view</h3>
+
+      <label class="row">
+        Satellite path
+        <input
+          v-model="s.showPath"
+          type="checkbox"
+        />
+      </label>
 
       <label class="finder-slider">
         Field of view <span>{{ field }}°</span>

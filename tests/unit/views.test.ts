@@ -92,8 +92,9 @@ describe("Observer views", () => {
   });
 
   it("keeps east left on a north-up chart and places zenith at center", () => {
-    expect(overheadPoint(90, 0, 0, 100)[0]).toBeCloseTo(-100);
-    expect(overheadPoint(0, 90, 0, 100)[1]).toBeCloseTo(0);
+    expect(overheadPoint(0, 0, 100)[1]).toBeCloseTo(-100);
+    expect(overheadPoint(90, 0, 100)[0]).toBeCloseTo(-100);
+    expect(overheadPoint(0, 90, 100)[1]).toBeCloseTo(0);
   });
 
   it("clips the sky arc to the actual viewing window", () => {

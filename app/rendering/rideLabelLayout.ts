@@ -142,22 +142,29 @@ export function rideLabelLayout() {
         ? Math.min(width / 2 - 6, Math.max(titleWidth, target.detail.length * 3.5 + 14))
         : titleWidth;
 
-      // A city may fit near an edge but its expanded card may not. Slide the
-      // card horizontally or open below while keeping its dot on the city.
-      const inset = halfWidth + 6;
-      const x = isPin ? Math.max(inset, Math.min(width - inset, anchorX)) : anchorX;
-      const labelHeight = isPin ? 58 : 32;
-      let top = y - labelHeight;
-      let bottom = y;
-
-      if (!fits(x, halfWidth, top, bottom)) {
-        if (!isPin || !fits(x, halfWidth, y, y + labelHeight)) return false;
-        top = y;
-        bottom = y + labelHeight;
+      if (!isPin) {
+        const top = y - 32;
+        if (!fits(anchorX, halfWidth, top, y)) return false;
+        visible.push({ anchor: target, x: anchorX, y, halfWidth, kind, top, bottom: y, pinOffset: 0 });
+        return true;
       }
 
-      visible.push({ anchor: target, x, y, halfWidth, kind, top, bottom, pinOffset: anchorX - x });
-      return true;
+      // Try the centered pin above and below the city first. Beside a control,
+      // slide the card to either side while keeping its dot on the city.
+      const pinHeight = 58;
+      const inset = halfWidth + 6;
+      const centered = Math.max(inset, Math.min(width - inset, anchorX));
+      const shift = halfWidth - 8;
+
+      for (const x of [centered, anchorX + shift, anchorX - shift]) {
+        const above = fits(x, halfWidth, y - pinHeight, y);
+        if (!above && !fits(x, halfWidth, y, y + pinHeight)) continue;
+        const top = above ? y - pinHeight : y;
+        visible.push({ anchor: target, x, y, halfWidth, kind, top, bottom: top + pinHeight, pinOffset: anchorX - x });
+        return true;
+      }
+
+      return false;
     }
 
     if (pin && !place(pin, "pin")) pin = null;

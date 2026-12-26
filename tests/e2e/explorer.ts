@@ -80,7 +80,11 @@ export function controls(page: Page) {
         .getByRole("button", { name: /^Set location$|^Choose observation location$/ })
         .filter({ visible: true })
         .first();
-    if (["Expand timeline", "All satellites", "Orbital overlays", "Tonight"].includes(name))
+    if (
+      ["Expand timeline", "All satellites", "Orbital overlays", "Tonight", "Reset zoom", "Back to forecasts"].includes(
+        name,
+      )
+    )
       return page.getByRole("button", { name: new RegExp("^" + name + "(?:\\s|$)") }).first();
     return page.getByRole("button", { name, exact: true }).first();
   };

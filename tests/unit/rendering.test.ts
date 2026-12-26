@@ -12,6 +12,7 @@ import { useSpaceCamera } from "../../app/composables/useSpaceCamera";
 import { globePose } from "../../app/rendering/camera";
 import { createViewpoint } from "../../app/rendering/viewpoint";
 import { mapMarkers } from "../../app/rendering/mapMarkers";
+import { canvasContext } from "../fixtures/canvas";
 import { skyBackdrop } from "../../app/rendering/skyBackdrop";
 import { narrowWidth, noInsets, shortHeight } from "../../app/rendering/viewport";
 
@@ -320,27 +321,10 @@ describe("camera handoff", () => {
   });
 });
 
-function canvas() {
-  const gradient = () => ({ addColorStop: vi.fn() });
-  return {
-    createLinearGradient: gradient,
-    createRadialGradient: gradient,
-    beginPath: vi.fn(),
-    arc: vi.fn(),
-    stroke: vi.fn(),
-    fill: vi.fn(),
-    closePath: vi.fn(),
-    fillRect: vi.fn(),
-    fillText: vi.fn(),
-    lineTo: vi.fn(),
-    moveTo: vi.fn(),
-  } as unknown as CanvasRenderingContext2D;
-}
-
 describe("canvas projections", () => {
   it("keeps map hits in sync as clusters split and filters hide the catalog", () => {
     const s = useTracker();
-    const ctx = canvas();
+    const ctx = canvasContext();
     const markers = mapMarkers(ctx, s);
     const projection = {
       x: (lon: number) => lon + 180,
@@ -390,14 +374,12 @@ describe("canvas projections", () => {
     [800, 390],
     [350, 500],
   ])("keeps north and zenith in frame at %i by %i", (w, h) => {
-    const ctx = canvas();
+    const ctx = canvasContext();
     const surface = { ctx, w, h };
     const options = {
       center: 0,
-      bearing: 0,
-      chart: false,
       controlsBottom: h <= shortHeight ? 102 : 114,
-      card: { offsetTop: h - (h <= shortHeight ? 216 : 318), offsetLeft: 10 },
+      card: { offsetTop: h - (h <= shortHeight ? 216 : 318), offsetLeft: 10, offsetWidth: 236 },
       timelineTop: h - (h <= shortHeight ? 87 : 105),
       explorer: { offsetLeft: 20, offsetWidth: 200 },
       place,
@@ -406,7 +388,7 @@ describe("canvas projections", () => {
     const horizon = skyBackdrop(surface, options);
     expect(horizon.point(0, 0)[0]).toBeCloseTo(w / 2);
     expect(horizon.point(0, 0)[1]).toBeGreaterThan(horizon.point(0, 90)[1]);
-    const chart = skyBackdrop(surface, { ...options, chart: true });
+    const chart = skyBackdrop(surface, { ...options, projectChart: (frame) => frame });
     const zenith = chart.point(90, 90);
     expect(zenith[0]).toBeCloseTo(w / 2);
     expect(zenith[1]).toBeGreaterThan(0);
@@ -414,6 +396,55 @@ describe("canvas projections", () => {
     expect(chart.point(0, 0)[1]).toBeLessThan(zenith[1]);
     expect(chart.point(90, 0)[0]).toBeLessThan(zenith[0]);
     expect(ctx.fillText).toHaveBeenCalledWith("N", expect.any(Number), expect.any(Number));
+  });
+
+  it.each([
+    [491, 320, 102, 109, 224, 233],
+    [831, 571, 122, 365, 336, 477],
+  ])(
+    "fits the Sky chart clear of the selected satellite at %i by %i",
+    (w, h, controlsBottom, top, width, timelineTop) => {
+      const card = { offsetLeft: 10, offsetTop: top, offsetWidth: width };
+      const chart = skyBackdrop(
+        { ctx: canvasContext(), w, h },
+        { center: 0, controlsBottom, card, timelineTop, explorer: null, place, time, projectChart: (frame) => frame },
+      );
+
+      const [x, y] = chart.point(0, 90);
+      const radius = y - chart.point(0, 0)[1];
+      const corner = Math.hypot(Math.max(x - card.offsetLeft - width, 0), Math.max(top - y, 0));
+      expect(corner - radius).toBeGreaterThanOrEqual(20);
+      expect(x + radius).toBeLessThan(w);
+      expect(y + radius).toBeLessThan(timelineTop);
+    },
+  );
+
+  it("moves the rings, pass and altitude labels together without inheriting the Horizon bearing", () => {
+    const ctx = canvasContext();
+    const chart = skyBackdrop(
+      { ctx, w: 390, h: 844 },
+      {
+        center: 110,
+        controlsBottom: 0,
+        projectChart: (fit) => {
+          expect(fit).toMatchObject({ x: 195, y: 422 });
+          return { x: 142, y: 508, radius: 300 };
+        },
+        explorer: null,
+        place,
+        time,
+      },
+    );
+
+    expect(chart.point(0, 90)).toEqual([142, 508]);
+    expect(chart.point(0, 0)).toEqual([142, 208]);
+    expect(chart.point(90, 45)[0]).toBeCloseTo(-8);
+    expect(ctx.fillText).toHaveBeenCalledWith("N", 142, 196);
+    expect(chart.scaleLabels).toHaveLength(3);
+
+    for (const [i, position] of chart.scaleLabels.entries()) {
+      expect(ctx.fillText).toHaveBeenCalledWith((i + 1) * 30 + "°", ...position);
+    }
   });
 
   it.each([
@@ -425,14 +456,12 @@ describe("canvas projections", () => {
   ])(
     "keeps compass labels clear of the mobile controls at %i by %i",
     (w, h, controlsBottom, cardTop, timelineTop, offsetLeft = 10) => {
-      const ctx = canvas();
+      const ctx = canvasContext();
       const surface = { ctx, w, h };
       const options = {
         center: 0,
-        bearing: 0,
-        chart: false,
         controlsBottom,
-        card: { offsetTop: cardTop, offsetLeft },
+        card: { offsetTop: cardTop, offsetLeft, offsetWidth: 236 },
         timelineTop,
         explorer: null,
         place,

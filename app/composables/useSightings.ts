@@ -1,4 +1,4 @@
-import { computed, watch, toRefs, ref, onMounted, onBeforeUnmount } from "vue";
+import { computed, watch, toRefs, useTemplateRef, onMounted, onBeforeUnmount } from "vue";
 import type { useTracker } from "../stores/tracker";
 import { staleOrbit } from "../lib/catalogPolicy";
 import { assess, nightWindow, type Sighting } from "../lib/planner";
@@ -7,7 +7,7 @@ const trainWindowMs = 30 * 60_000;
 
 export function useSightings(s: ReturnType<typeof useTracker>) {
   const { tab, single, filter, day, active } = toRefs(s.planner);
-  const site = ref<HTMLButtonElement>();
+  const site = useTemplateRef<HTMLButtonElement>("site");
   let savedScroll = s.planner.scroll;
 
   function restorePosition() {
@@ -36,7 +36,6 @@ export function useSightings(s: ReturnType<typeof useTracker>) {
   const dates = computed(() => [...new Set(s.passes.map((p) => localDay(p.start.time)))]);
 
   const old = (p: Sighting) => staleOrbit(s.byID.get(p.id)?.epoch ?? 0, s.now);
-  const mag = (p: Sighting) => assess(p, s.place!).magnitude.toFixed(1);
 
   const minute = computed(() => Math.floor(s.now / 60000) * 60000);
   const sec = computed(() => Math.floor(s.now / 1000) * 1000);
@@ -86,11 +85,9 @@ export function useSightings(s: ReturnType<typeof useTracker>) {
     filter,
     day,
     active,
-    site,
     localDay,
     dates,
     old,
-    mag,
     sec,
     night,
     upcoming,

@@ -1,8 +1,6 @@
 header,
 .actions,
 .tools,
-.summary,
-.immersive,
 footer,
 .drawer,
 .indicators,
@@ -12,16 +10,14 @@ footer,
 
 header,
 .head-tools,
+.header-start,
 .brand,
 nav,
-.summary,
 .playback,
 footer,
 .drawer-top,
 .result,
 .field,
-.object-name,
-.quick small,
 .ride-controls {
   display: flex;
   align-items: center;
@@ -70,7 +66,7 @@ button.primary,
 }
 
 .head-tools {
-  gap: 7px;
+  gap: var(--toolbar-gap, var(--control-gap));
 }
 
 .icon {
@@ -137,27 +133,18 @@ kbd {
   letter-spacing: -0.2px;
 }
 
-.tools,
-.immersive {
-  right: var(--pad);
-}
-
 .tools {
-  bottom: calc(var(--bottom) + var(--dock) + 77px);
+  right: var(--pad);
   padding: 3px;
-  display: grid;
-  gap: 1px;
+  display: flex;
+  gap: 2px;
 }
 
-.immersive {
-  bottom: calc(var(--bottom) + var(--dock) + 18px);
-  width: 50px;
-  height: 47px;
-}
-
-.clean .immersive {
-  bottom: var(--bottom);
-  opacity: 0.6;
+.restore-controls {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: var(--pad);
+  opacity: 0.75;
 }
 
 .clean .ride-controls {
@@ -174,7 +161,7 @@ kbd {
 }
 
 .indicators {
-  top: 83px;
+  top: max(83px, calc(env(safe-area-inset-top) + 63px));
 }
 
 .indicators:empty {
@@ -196,46 +183,19 @@ kbd {
   padding: var(--space-4);
 }
 
-.summary {
-  bottom: calc(var(--bottom) + var(--dock) + 18px);
-  left: var(--pad);
-  max-width: calc(100% - 110px);
-  padding: 5px 8px 5px 4px;
-}
-
-.quick {
-  display: grid;
-  gap: var(--space-4);
-  justify-items: start;
-  min-width: 0;
-  padding: 8px 12px;
-  text-align: left;
-}
-
-.quick small {
-  gap: 7px;
-  font-variant-numeric: tabular-nums;
-}
-
-.object-name {
-  gap: 9px;
-  font-size: 15px;
-  font-weight: 580;
-  overflow-wrap: anywhere;
-}
-
 footer {
   bottom: var(--bottom);
   left: 50%;
   transform: translateX(-50%);
   width: min(870px, calc(100% - 2 * var(--pad)));
   height: var(--dock);
-  padding: 10px 15px;
-  gap: var(--space-16);
+  padding: 8px 15px;
+  gap: var(--space-20);
   border-radius: 21px !important;
 }
 
 .live {
+  flex: none;
   text-transform: uppercase;
   letter-spacing: 1.2px;
   font-size: var(--text-caption);
@@ -276,7 +236,7 @@ footer {
 }
 
 .playback {
-  gap: 5px;
+  gap: var(--space-8);
 }
 
 .play.icon {
@@ -528,12 +488,15 @@ dd {
   margin: 10px 0;
 }
 
-.opened .tools,
-.opened .immersive {
+.opened .tools {
   display: none;
 }
 
 @media (--tablet) {
+  .brand {
+    display: none;
+  }
+
   nav button {
     padding: 0 12px;
   }
@@ -547,10 +510,6 @@ dd {
     gap: 6px;
     font-size: var(--text-small);
   }
-
-  .indicators {
-    top: 190px;
-  }
 }
 
 @media (--narrow) {
@@ -562,20 +521,6 @@ dd {
 
   header {
     top: max(10px, env(safe-area-inset-top));
-  }
-
-  .brand {
-    font-size: 18px;
-  }
-
-  .brand img {
-    width: 29px;
-    height: 29px;
-    margin-right: 6px;
-  }
-
-  .head-tools {
-    gap: 5px;
   }
 
   .icon {
@@ -601,7 +546,6 @@ dd {
   .actions {
     left: var(--pad);
     right: var(--pad);
-    top: calc(max(10px, env(safe-area-inset-top)) + 110px);
     flex-wrap: nowrap;
     width: auto;
     max-width: 100%;
@@ -628,46 +572,18 @@ dd {
   }
 
   .indicators {
-    top: 174px;
     z-index: 2;
   }
 
-  .summary {
-    bottom: calc(var(--bottom) + var(--dock) + 9px);
-    padding: 2px 5px;
-    max-width: calc(100% - 85px);
-  }
-
-  .quick {
-    padding: var(--space-8);
-    gap: 2px;
-  }
-
-  .quick small {
-    font-size: var(--text-caption);
-    gap: var(--space-4);
-  }
-
-  .object-name {
-    font-size: var(--text-label);
-  }
-
   .tools {
-    bottom: calc(var(--bottom) + var(--dock) + 75px);
     padding: 1px;
-  }
-
-  .immersive {
-    width: 46px;
-    height: 44px;
-    bottom: calc(var(--bottom) + var(--dock) + 17px);
   }
 
   footer {
     padding: 9px 13px;
     display: grid;
     grid-template-columns: auto 1fr auto;
-    gap: 5px 12px;
+    gap: 5px var(--space-12);
   }
 
   .scrub {
@@ -714,10 +630,6 @@ dd {
     font-size: var(--text-small);
   }
 
-  .brand {
-    font-size: 17px;
-  }
-
   .timestamp {
     min-width: 0;
   }
@@ -734,10 +646,6 @@ dd {
     display: none;
   }
 
-  footer {
-    gap: 4px 8px;
-  }
-
   .live {
     padding: 0 9px;
     font-size: 10px;
@@ -746,10 +654,6 @@ dd {
   .tools {
     right: 7px;
     background: #0a1725b0;
-  }
-
-  .summary {
-    max-width: calc(100% - 80px);
   }
 
   .playback select {
@@ -771,12 +675,10 @@ dd {
     --pad: calc(var(--side-inset) + 10px);
   }
 
-  .brand,
+  .header-start,
   .chip b,
   .return,
-  .head-tools .icon:last-child,
-  .quick small,
-  .summary > .favorite,
+  .head-tools > .icon:last-child,
   .playback > button:first-child {
     display: none;
   }
@@ -808,7 +710,7 @@ dd {
     top: 6px;
     left: var(--pad);
     right: auto;
-    gap: var(--space-4);
+    gap: var(--toolbar-gap, var(--control-gap));
     width: auto;
     max-width: 185px;
     flex-wrap: nowrap;
@@ -829,29 +731,14 @@ dd {
   }
 
   .chip {
-    padding: 0 9px;
+    padding: 0 7px;
     font-size: var(--text-small);
     min-height: 40px;
   }
 
-  .summary,
-  .immersive {
-    bottom: calc(var(--bottom) + var(--dock) + 7px);
-  }
-
-  .tools {
-    bottom: calc(var(--bottom) + var(--dock) + 57px);
-    padding: 1px;
-  }
-
-  .immersive {
-    width: 43px;
-    height: 42px;
-  }
-
   footer {
     display: flex;
-    gap: 10px;
+    gap: var(--space-16);
     padding: 5px 10px;
   }
 
@@ -885,6 +772,12 @@ dd {
   }
 }
 
+@media (--short) and (max-width: 650px) {
+  footer {
+    gap: var(--space-12);
+  }
+}
+
 @media (--short) and (max-width: 760px) {
   nav button {
     flex-direction: column;
@@ -896,7 +789,13 @@ dd {
 }
 
 @media (--short) and (max-width: 490px) {
-  header .head-tools,
+  header .head-tools {
+    position: absolute;
+    left: calc(39px + var(--toolbar-gap, var(--control-gap)));
+    top: 2px;
+  }
+
+  .head-tools .location-button,
   .chip,
   .playback select,
   .scrub .ticks {
@@ -907,16 +806,8 @@ dd {
     max-width: 42px;
   }
 
-  .tools {
-    display: none;
-  }
-
   .scrub {
     height: 25px;
-  }
-
-  .indicators {
-    top: 60px;
   }
 
   nav {

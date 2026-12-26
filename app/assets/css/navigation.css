@@ -31,7 +31,6 @@ nav button {
 .side-only,
 .side-title,
 .toggle-side,
-.quick-meta,
 .chip .status-dot,
 .chip kbd {
   display: none;
@@ -79,13 +78,6 @@ nav button {
 
 .drawer-body input[type="checkbox"] {
   cursor: pointer;
-}
-
-.quick-meta {
-  letter-spacing: 1.4px;
-  text-transform: uppercase;
-  color: #90b6d4;
-  font-size: 10px;
 }
 
 .node-tag {
@@ -155,7 +147,7 @@ nav button {
   align-items: flex-start;
   white-space: nowrap;
   gap: 0;
-  padding: 3px 5px;
+  padding: 3px 0;
 }
 
 .timestamp small {
@@ -164,8 +156,11 @@ nav button {
   gap: var(--space-4);
 }
 
+.timestamp:hover,
 .timestamp[aria-expanded="true"] {
   background: var(--focus);
+  box-shadow: 0 0 0 var(--space-4) var(--focus);
+  border-radius: 7px;
 }
 
 .time-extra {
@@ -222,13 +217,13 @@ nav button {
   }
 
   main[data-mode="Radar"] .time-extra {
-    inset-inline: 252px;
+    right: 252px;
     margin-inline: auto;
   }
 }
 
 @media (--narrow), (--short) {
-  main.expanded:not(.clean) :is(.summary, .immersive, .radar-strip, .tools, .cinema-button, .pass-guide, .sky-readout) {
+  main.expanded:not(.clean) :is(.summary, .radar-strip, .tools, .sky-readout) {
     visibility: hidden;
   }
 }
@@ -287,26 +282,24 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
 
 @media (--short) and (min-width: 491px) {
   /* Leave the center clear for the selected satellite on landscape phones. */
-  main:is([data-mode="Sky"], [data-mode="Ride"], [data-mode="Radar"], [data-mode="Map"]) .indicators {
+  main[data-mode] .indicators {
     top: 60px;
     left: var(--pad);
     max-width: calc(50% - var(--pad) - 156px);
     transform: none;
   }
 
-  main:is([data-mode="Sky"], [data-mode="Ride"], [data-mode="Radar"], [data-mode="Map"]) .indicators > * {
+  .indicators > * {
     font-size: var(--text-small);
     padding: 4px 8px;
   }
 
-  main[data-mode="Map"] .indicators {
-    max-width: calc(50% - var(--pad) - 116px);
+  main[data-mode="Sky"] .indicators {
+    max-width: calc(50% - var(--pad) - 134px);
   }
 
-  main[data-mode="Radar"] .indicators {
-    left: auto;
-    right: var(--pad);
-    max-width: calc(36% - var(--side-inset));
+  main:is([data-mode="Globe"], [data-mode="Map"], [data-mode="Radar"]) .indicators {
+    max-width: calc(50% - var(--pad) - 116px);
   }
 }
 
@@ -401,53 +394,12 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
     display: none;
   }
 
-  .quick small.quick-meta {
-    display: flex;
-  }
-
-  .summary {
-    border-radius: var(--radius);
-    background: linear-gradient(140deg, #0f263aeb, #081424ed);
-    padding: var(--space-8);
-    min-width: 238px;
-  }
-
-  .object-name {
-    font-size: 17px;
-  }
-
-  .summary .favorite {
-    margin-left: auto;
-  }
-
   footer.glass {
     background: #081828f2;
   }
 
   .drawer {
     background: #09192af7;
-  }
-
-  .opened .tools,
-  .opened .immersive {
-    visibility: hidden;
-  }
-
-  .summary {
-    max-width: 356px;
-  }
-
-  main[data-mode="Map"] .summary {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    min-width: 0;
-    width: 224px;
-  }
-
-  main[data-mode="Map"] .quick {
-    grid-row: span 2;
-    align-self: stretch;
-    align-content: center;
   }
 }
 
@@ -459,25 +411,33 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
     gap: 2px;
   }
 
-  .actions .side-title,
-  .summary .quick .quick-meta {
+  .actions .side-title {
     display: none;
-  }
-
-  main[data-mode="Map"] .summary {
-    display: flex;
-    width: auto;
   }
 }
 
 @media (--wide) and (--tablet) and (--tall) {
-  .brand {
-    font-size: 0;
-    gap: 0;
+  nav button {
+    padding: 0 9px;
   }
 
-  nav button {
-    padding: 0 11px;
+  main {
+    --map-options-top: calc(max(17px, env(safe-area-inset-top)) + 47px + var(--control-gap));
+  }
+
+  main .actions,
+  main .ride-meta,
+  main .ride-controls,
+  main .indicators {
+    top: var(--map-options-top);
+  }
+
+  main:is([data-mode="Map"], [data-mode="Sky"], [data-mode="Ride"], [data-mode="Radar"]) .indicators {
+    top: calc(var(--map-options-top) + 50px + var(--control-gap));
+  }
+
+  .map-options button {
+    min-height: 40px;
   }
 
   .actions:not(:hover) {
@@ -522,11 +482,6 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
     gap: 3px;
   }
 
-  .actions {
-    top: calc(max(10px, env(safe-area-inset-top)) + 48px);
-    gap: 7px;
-  }
-
   .actions .chip {
     padding: 0 11px;
     gap: 6px;
@@ -552,19 +507,6 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
     flex: none;
   }
 
-  .head-tools .icon {
-    width: 44px;
-    height: 44px;
-  }
-
-  .summary {
-    max-width: calc(100% - 78px);
-  }
-
-  .tools {
-    bottom: calc(var(--bottom) + var(--dock) + 75px);
-  }
-
   .drawer {
     /* Keep the usual header clearance, with at least 12px below the toolbar on notched phones. */
     max-height: calc(100% - var(--bottom) - max(67px, env(safe-area-inset-top) + 44px + var(--space-12)));
@@ -587,14 +529,11 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
     background: #86a2b672;
   }
 
-  .opened .tools,
-  .opened .immersive,
   .opened .actions,
   .opened .ride-controls {
     visibility: hidden;
   }
 
-  .clean .immersive,
   .finder-bottom {
     bottom: var(--safe);
   }
@@ -603,7 +542,7 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
     display: grid;
     height: 60px;
     padding: 6px 10px;
-    gap: 6px;
+    row-gap: 6px;
     grid-template-columns: auto 1fr auto;
   }
 
@@ -638,11 +577,7 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
   }
 
   .timestamp {
-    padding: 1px 4px;
-  }
-
-  .quick small.quick-meta {
-    display: none;
+    padding: 1px 0;
   }
 
   .map-options button {
@@ -651,24 +586,12 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
 }
 
 @media (max-width: 366px) {
-  .actions .chip b {
-    display: none;
-  }
-
-  .actions .chip {
-    padding: 0 8px;
-  }
-
   .timestamp strong {
     font-size: 14px;
   }
 
   .actions .chip svg {
     display: block;
-  }
-
-  .quick small {
-    font-size: 10px;
   }
 }
 
@@ -683,7 +606,6 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
     padding: 0 6px;
   }
 
-  .quick small.quick-meta,
   .actions .side-only {
     display: none;
   }
@@ -747,27 +669,6 @@ main:is([data-mode="Map"], [data-mode="Radar"]) .indicators {
   }
 }
 
-main[data-mode="Map"] .quick-meta {
-  display: none;
-}
-
-main[data-mode="Map"] .quick {
-  padding: 6px;
-}
-
-main[data-mode="Map"] .quick small {
-  font-size: var(--text-caption);
-  gap: 5px;
-}
-
-main[data-mode="Map"] .object-name {
-  font-size: 14px;
-}
-
-main[data-mode="Map"] .summary {
-  padding: var(--space-4);
-}
-
 main.expanded:not(.clean) .ride-meta {
   display: none;
 }
@@ -784,5 +685,34 @@ main.expanded:not(.clean) .ride-meta {
 @media (--narrow) and (--tall) {
   .actions .chip {
     font-size: var(--text-small);
+  }
+}
+
+.camera-actions {
+  display: flex;
+  gap: inherit;
+}
+
+@media (--wide) and (--tablet) and (--tall) {
+  /* When the sidebar collapses, use the space beside its toggle. */
+  .camera-actions {
+    position: absolute;
+    left: calc(32px + var(--control-gap));
+  }
+  .head-tools .icon {
+    width: 40px;
+  }
+}
+
+@media (--wide) and (--tall) and (max-width: 1140px) {
+  .collapsed .head-tools .icon {
+    width: 36px;
+  }
+}
+
+@media (max-width: 530px), (--short) {
+  .cinema-button,
+  .camera-actions:not(:has(.fit-earth)) {
+    display: none;
   }
 }

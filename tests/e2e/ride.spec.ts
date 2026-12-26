@@ -179,6 +179,7 @@ test("Ride geographic labels switch immediately and remember the setting on relo
 
   await tap("Close panel");
   await expect(berlin).toBeVisible();
+  if (mobile) await tap("Layer settings");
   await tap("Hide controls");
   await expect(labels).toHaveCount(0);
   await tap("Show controls");

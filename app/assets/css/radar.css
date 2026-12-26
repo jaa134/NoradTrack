@@ -1,29 +1,34 @@
 .radar-view {
-  height: 100%;
-  display: grid;
   position: relative;
-  place-items: center;
-  padding-top: 18px;
-}
-
-.radar-scope {
-  width: 100%;
   height: 100%;
-  min-height: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   place-items: center;
-  gap: var(--space-8);
-  padding-bottom: 8px;
 }
 
-.radar-scope canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
+main:not(.clean) .radar-view {
+  padding-block: var(--map-options-top, var(--scene-top)) calc(var(--bottom) + var(--dock) + var(--control-gap));
+}
+
+/* The static grid cell frames the rings. The absolute canvas fills .radar-view. */
+.radar-scope {
+  grid-column: 1;
+  grid-row: 2;
+  place-self: stretch;
+}
+
+.radar-scope canvas:not(.zoomed) {
   cursor: crosshair;
-  touch-action: manipulation;
-  min-height: 0;
+}
+
+.radar-filter {
+  grid-row: 1;
+  position: relative;
+}
+
+.clean .radar-guide {
+  display: none;
 }
 
 .radar-filter span {
@@ -33,6 +38,12 @@
 }
 
 .radar-guide {
+  grid-row: 3;
+  position: relative;
+  border-radius: 10px;
+  padding: 3px 8px;
+  background: #071423d9;
+  pointer-events: none;
   font-size: var(--text-small);
   color: #b9d3e4;
   display: flex;
@@ -49,13 +60,17 @@
   box-shadow: 0 0 8px #59d7cb;
 }
 
+.radar-dock {
+  display: contents;
+}
+
 .radar-strip {
   display: flex;
   flex-direction: column;
   position: absolute;
   right: var(--pad);
-  width: 235px;
-  top: 25px;
+  width: 218px;
+  top: 88px;
   padding: var(--space-12);
   gap: 6px;
 }
@@ -69,11 +84,24 @@
 }
 
 .radar-strip .radar-place {
+  position: relative;
+  min-height: 36px;
+  margin-bottom: var(--space-8);
+  gap: var(--space-4);
+  white-space: nowrap;
   color: var(--accent);
-  min-height: 32px;
+}
+
+.radar-place::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 calc(-1 * var(--space-8));
   border-bottom: var(--nav-edge);
-  border-radius: 0;
-  padding-bottom: 10px;
+  pointer-events: none;
+}
+
+.radar-heading {
+  padding-inline: 6px;
 }
 
 .radar-strip small {
@@ -81,7 +109,19 @@
   display: block;
 }
 
-.radar-strip b {
+.radar-strip .radar-pass {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 0;
+}
+
+.radar-pass small {
+  white-space: nowrap;
+}
+
+.radar-pass b {
+  grid-column: 2;
+  grid-row: 1 / 3;
   font-variant-numeric: tabular-nums;
   font-weight: 550;
   color: var(--accent);
@@ -89,7 +129,7 @@
   white-space: nowrap;
 }
 
-.radar-strip button span {
+.radar-pass span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -97,67 +137,61 @@
 }
 
 .site-radar {
+  grid-row: 2;
   gap: var(--space-8);
 }
 
-main[data-mode="Radar"]:not(.clean) .visual {
-  inset: 63px 252px calc(var(--bottom) + var(--dock)) 252px;
-}
-
-main[data-mode="Radar"] .radar-strip {
-  right: calc(-252px + var(--pad));
-  width: 218px;
-}
-
-@media (--tablet) and (--wide) {
-  main[data-mode="Radar"]:not(.clean) .visual {
-    left: 80px;
+@media (min-width: 1051px) and (--tall) {
+  main:not(.clean) .radar-scope {
+    margin-inline: var(--scene-left);
   }
 }
 
-@media (--narrow), (--short) {
-  main[data-mode="Radar"]:not(.clean) .visual {
-    inset: 110px 0 calc(var(--bottom) + var(--dock) + 8px);
+@media (--tall), (max-width: 490px) {
+  main:has(.indicators > :not([role="status"])) .radar-filter {
+    margin-bottom: calc(40px + 2 * var(--control-gap));
   }
+}
 
-  main[data-mode="Radar"] .radar-view {
-    grid-template-rows: minmax(0, 1fr) auto;
-    padding-top: 0;
-    gap: 5px;
-  }
-
-  .radar-scope {
-    gap: var(--space-4);
-  }
-
-  .radar-filter button {
-    min-height: 39px;
+@media (--tablet), (--short) {
+  .radar-filter > button {
+    min-height: 40px;
     padding: 4px 11px;
   }
 
-  main[data-mode="Radar"] .radar-strip {
+  .radar-dock {
+    grid-row: 4;
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    max-width: calc(100% - 2 * var(--pad));
+    margin-top: var(--control-gap);
+  }
+
+  .radar-dock .plot-reset {
     position: static;
-    display: grid;
-    grid-template-columns: 1fr;
-    width: calc(100% - var(--pad) * 2 - 54px);
-    justify-self: start;
-    margin-left: var(--pad);
-    padding: var(--space-8);
+    flex: none;
+  }
+
+  .radar-strip {
+    position: relative;
+    inset: auto;
+    width: 410px;
+    min-width: 0;
+    padding: var(--space-4) var(--space-8);
     gap: 0;
   }
 
-  .radar-strip > button:not(:last-of-type),
-  .radar-strip > button:last-of-type {
+  .radar-strip > button:not(.radar-heading + button) {
     display: none;
   }
 
-  .radar-strip > small + button:not(:first-child) {
-    display: flex;
+  .radar-heading + button {
     min-height: 44px;
     padding: 3px 5px;
   }
 
-  .radar-strip > small {
+  .radar-heading {
     padding-left: 5px;
     font-size: 10px;
   }
@@ -167,56 +201,139 @@ main[data-mode="Radar"] .radar-strip {
   }
 }
 
-@media (--narrow) and (--tall) {
-  main:has(.indicators > *) .radar-filter {
-    margin-bottom: 50px;
-  }
-}
-
-@media (--short) and (max-width: 490px) {
-  main[data-mode="Radar"]:not(.clean) .visual {
-    inset: 60px 0 calc(var(--bottom) + var(--dock) + 8px);
-  }
-}
-
 @media (--short) and (min-width: 491px) {
-  main[data-mode="Radar"]:not(.clean) .visual {
-    inset: 49px var(--side-inset) calc(var(--bottom) + var(--dock));
+  main:not(.clean) .radar-view {
+    --radar-card-width: clamp(138px, 26% - var(--side-inset), 176px);
+    padding-block: 50px calc(var(--bottom) + var(--dock));
   }
 
-  main[data-mode="Radar"] .radar-view {
-    display: flex;
-    gap: 0;
-  }
-
-  .radar-scope {
-    width: 67%;
-    grid-template-rows: minmax(0, 1fr);
-    position: relative;
+  /* Fit the compass between the side controls without clipping zoomed imagery. */
+  main:not(.clean) .radar-scope {
+    margin-inline: calc(var(--pad) + var(--radar-card-width) + var(--space-4));
   }
 
   .radar-filter {
-    position: absolute;
-    left: 8px;
-    top: 12px;
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+    margin-left: var(--pad);
     flex-direction: column;
   }
 
-  .radar-filter button {
+  .radar-filter > button {
+    min-height: clamp(24px, 9vh, 40px);
     padding: 0 6px;
     font-size: var(--text-caption);
   }
 
-  .radar-scope canvas {
-    padding: 0;
+  .radar-dock {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: end;
+    flex-direction: column;
+    align-items: flex-end;
+    width: var(--radar-card-width);
+    margin: 0 var(--pad) 0 0;
   }
 
-  main[data-mode="Radar"] .radar-strip {
-    width: 28%;
-    margin-left: 0;
+  .radar-strip {
+    padding: var(--space-8);
+    width: 100%;
+    gap: var(--space-4);
+  }
+
+  .radar-heading span {
+    display: none;
+  }
+
+  .radar-strip .radar-empty {
+    gap: var(--space-4);
+    font-size: var(--text-small);
+  }
+
+  .radar-strip .radar-pass {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-4);
+  }
+
+  .radar-pass span {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .radar-pass b {
+    grid-area: auto;
+    font-size: var(--text-small);
   }
 
   .radar-guide {
     display: none;
+  }
+}
+
+/* Use the space beside the selection for the next pass on tablets. */
+@media (--tablet) and (--tall) {
+  main:has(.summary) .radar-dock {
+    justify-self: end;
+    margin-right: var(--pad);
+    max-width: calc(100% - 2 * var(--pad) - var(--selection-width) - var(--control-gap));
+  }
+}
+
+@media (max-width: 675px) and (--tall), (--short) and (max-width: 490px) {
+  main:has(.summary) .radar-dock {
+    justify-self: center;
+    margin: var(--control-gap) auto calc(var(--selection-height) + var(--control-gap));
+    max-width: calc(100% - 2 * var(--pad));
+  }
+}
+
+@media (--short) and (min-width: 491px) {
+  main[data-mode="Radar"] {
+    --radar-selection-width: clamp(198px, 31vw, 260px);
+  }
+
+  main[data-mode="Radar"] .summary {
+    width: var(--radar-selection-width);
+  }
+
+  main:has(.summary) .radar-filter {
+    margin-bottom: calc(var(--selection-height) + 2 * var(--control-gap));
+  }
+
+  main:has(.summary) .radar-scope {
+    margin-left: calc(var(--pad) + var(--radar-selection-width));
+  }
+}
+
+/* Put the notice beside Search so the filters have a full column above the card. */
+@media (--short) and (min-width: 491px) and (max-width: 675px) {
+  main[data-mode="Radar"] .indicators {
+    top: 6px;
+    left: calc(var(--pad) + 39px + var(--control-gap));
+    max-width: calc(50% - var(--pad) - 156px);
+  }
+
+  main[data-mode="Radar"] .indicators > * {
+    font-size: var(--text-caption);
+    line-height: 1.25;
+    padding: 2px 3px;
+    text-wrap: balance;
+  }
+}
+
+@media (--short) and (min-width: 676px) {
+  main[data-mode="Radar"] .indicators {
+    top: 54px;
+  }
+
+  main[data-mode="Radar"] .indicators > * {
+    min-height: 32px;
+  }
+
+  main:has(.indicators > :not([role="status"])) .radar-filter {
+    margin-top: 44px;
+    padding: 2px;
+    gap: 0;
   }
 }

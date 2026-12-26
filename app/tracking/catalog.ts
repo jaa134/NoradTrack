@@ -9,13 +9,15 @@ import {
 } from "../lib/catalogPolicy";
 import type { TargetProvider } from "./forecast";
 import { ref, watch, type Ref } from "vue";
-import { featured, type Place, type Frame, type Sample, type ObjectInfo, type Group } from "../lib/orbit";
+import { featured, type Place, type Frame, type Sample, type ObjectInfo, type Group, type Pass } from "../lib/orbit";
 import type { Mode } from "../stores/tracker";
 
 type Inputs = {
   minimum: Ref<number>;
   mode: Ref<Mode>;
   finder: Ref<boolean>;
+  finderPass: Ref<Pass | null>;
+  showPath: Ref<boolean>;
   time: Ref<number>;
   rate: Ref<number>;
   power: Ref<boolean>;
@@ -42,6 +44,7 @@ export function catalogFeed(inputs: Inputs, replace: (source?: TargetProvider) =
   const {
     mode,
     finder,
+    finderPass,
     time,
     rate,
     power,
@@ -88,11 +91,14 @@ export function catalogFeed(inputs: Inputs, replace: (source?: TargetProvider) =
         ? [...new Set([...mask.value, ...single])]
         : undefined;
 
+    const pass = finderPass.value;
+    const sky = mode.value === "Sky" && inputs.showPath.value;
+
     worker!.postMessage({
       type: "frame",
       indices,
       compact,
-      sky: mode.value === "Sky" && !finder.value,
+      sky: pass ? { start: pass.start.time, end: pass.end.time } : sky,
       path: !compact && mode.value !== "Radar",
       radar: mode.value === "Radar",
       minimum: inputs.minimum.value,
@@ -130,11 +136,14 @@ export function catalogFeed(inputs: Inputs, replace: (source?: TargetProvider) =
     busy = false;
     crashes = 0;
 
-    if (
-      message.generation !== generation ||
-      message.result.id !== selected.value ||
-      Math.abs(message.result.time - time.value) > Math.max(5000, Math.abs(rate.value) * 2000)
-    ) {
+    if (message.generation !== generation || message.result.id !== selected.value) {
+      post();
+      return;
+    }
+
+    if (Math.abs(message.result.time - time.value) > Math.max(5000, Math.abs(rate.value) * 2000)) {
+      // A fixed pass is sent once per generation and remains valid across clock jumps.
+      if (finderPass.value && message.sky) skyArc.value = message.sky;
       post();
       return;
     }
@@ -311,13 +320,28 @@ export function catalogFeed(inputs: Inputs, replace: (source?: TargetProvider) =
     if (cached.value || error.value) void load();
   }
 
-  watch([selected, place, mode, group, finder, saved, power, inputs.minimum], () => {
-    path.value = [];
-    skyArc.value = [];
-    generation++;
-    lastSent = -1;
-    post();
-  });
+  watch(
+    [
+      selected,
+      place,
+      mode,
+      group,
+      finder,
+      saved,
+      power,
+      inputs.minimum,
+      () => mode.value === "Sky" && inputs.showPath.value,
+      () => finderPass.value?.start.time,
+      () => finderPass.value?.end.time,
+    ],
+    () => {
+      path.value = [];
+      skyArc.value = [];
+      generation++;
+      lastSent = -1;
+      post();
+    },
+  );
 
   return {
     post,

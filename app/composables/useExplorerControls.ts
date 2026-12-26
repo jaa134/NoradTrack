@@ -7,6 +7,7 @@ export function useExplorerControls(s: ReturnType<typeof useTracker>) {
     collapsed = ref(false),
     expanded = ref(false);
   const clean = computed(() => hiddenControls.value || s.cinematic || s.finder);
+  const showFitEarth = computed(() => !s.moonFocus && !s.polarFocus && (s.mode === "Globe" || s.mode === "Map"));
 
   watch([() => s.mode, clean], () => {
     expanded.value = false;
@@ -44,6 +45,7 @@ export function useExplorerControls(s: ReturnType<typeof useTracker>) {
   }
 
   function toggleClean() {
+    s.panel = null;
     if (s.cinematic) s.cinematic = false;
     else hiddenControls.value = !hiddenControls.value;
   }
@@ -105,6 +107,20 @@ export function useExplorerControls(s: ReturnType<typeof useTracker>) {
     )
       return;
 
+    if (!s.cinematic && !s.panel && showFitEarth.value) {
+      if (["+", "=", "-"].includes(e.key)) {
+        e.preventDefault();
+        s.zoomToken += e.key === "-" ? -1 : 1;
+        return;
+      }
+
+      if (e.key === "Home") {
+        e.preventDefault();
+        s.homeToken++;
+        return;
+      }
+    }
+
     if (!s.cinematic && !s.panel && !hiddenControls.value) {
       const v = views[Number(e.key) - 1];
       if (v) onMode(v[0]);
@@ -131,5 +147,17 @@ export function useExplorerControls(s: ReturnType<typeof useTracker>) {
 
   onMounted(() => window.addEventListener("keydown", handleKey));
   onBeforeUnmount(() => window.removeEventListener("keydown", handleKey));
-  return { clean, collapsed, expanded, closeTimelineOutside, setTimeline, toggleClean, pass, playPause, open, onMode };
+  return {
+    clean,
+    collapsed,
+    expanded,
+    showFitEarth,
+    closeTimelineOutside,
+    setTimeline,
+    toggleClean,
+    pass,
+    playPause,
+    open,
+    onMode,
+  };
 }

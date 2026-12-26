@@ -112,7 +112,7 @@ describe("forecast coordination", () => {
     p.finder.value = true;
     await nextTick();
     const query = p.worker.last;
-    expect(query).toMatchObject({ ids: [id], days: 1, rows: [], trains: false });
+    expect(query).toMatchObject({ ids: [id], days: 1, rows: [], trains: false, finder: true });
     p.now.value += 60000;
     await nextTick();
     expect(p.worker.last).toBe(query);

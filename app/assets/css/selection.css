@@ -1,0 +1,184 @@
+/* Keep the action targets fixed. Only the satellite text yields space to a camera action. */
+.summary {
+  position: absolute;
+  left: var(--pad);
+  bottom: var(--above-timeline);
+  width: min(var(--selection-width), 100% - 2 * var(--pad));
+  padding: var(--space-8);
+  border-radius: var(--radius);
+  background: linear-gradient(140deg, #0f263af5, #081424f5);
+  font-variant-numeric: tabular-nums;
+}
+
+.selection-row,
+.object-name,
+.selection-status,
+.lighting {
+  display: flex;
+  align-items: center;
+}
+
+.selection-row .icon {
+  width: 44px;
+  height: 44px;
+}
+
+.selection-row .recenter {
+  color: var(--accent);
+  background: var(--focus);
+}
+
+.quick {
+  flex: 1;
+  container: selection / inline-size;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 5px 8px;
+  text-align: left;
+}
+
+.quick-meta {
+  color: #a8bfd2;
+  letter-spacing: 1px;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.object-name {
+  gap: var(--space-8);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.quick-meta,
+.object-text,
+.selection-status > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selection-status {
+  gap: 6px;
+  color: #b9cede;
+  font-size: var(--text-small);
+}
+
+.where {
+  color: #ffda9f;
+}
+
+.up-next,
+.summary strong {
+  color: var(--accent);
+}
+
+.summary > button {
+  width: 100%;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-top: var(--space-4);
+  padding: 4px 10px;
+  font-size: var(--text-small);
+  background: #73fadd10;
+}
+
+.summary > button:hover {
+  background: var(--focus);
+}
+
+.summary strong {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.pass-back small {
+  color: #c1d6e4;
+  font-size: inherit;
+  text-align: right;
+  text-wrap: balance;
+}
+
+@media (--narrow), (max-height: 680px) {
+  .summary {
+    padding: var(--space-4);
+  }
+
+  .quick {
+    gap: 2px;
+    min-height: calc(var(--selection-height) - 2 * var(--space-4) - 2px);
+    padding: 3px 6px;
+  }
+
+  .quick-meta {
+    display: none;
+  }
+
+  .object-name {
+    font-size: 14px;
+    gap: 5px;
+  }
+
+  .selection-status {
+    gap: var(--space-4);
+    font-size: var(--text-caption);
+  }
+}
+
+@media (max-width: 450px) {
+  .summary {
+    width: calc(100% - 2 * var(--pad));
+  }
+}
+
+/* Preserve the reading itself when a short landscape layout leaves little text space. */
+@container selection (max-width: 144px) {
+  .lighting svg {
+    display: none;
+  }
+
+  .selection-status {
+    gap: 0;
+  }
+}
+
+@container selection (max-width: 112px) {
+  .object-name svg {
+    display: none;
+  }
+
+  .object-name {
+    font-size: var(--text-label);
+  }
+}
+
+@media (--short), (--small-phone) {
+  .summary > button {
+    padding-inline: 6px;
+    font-size: var(--text-caption);
+  }
+}
+
+@media (--short) and (min-width: 491px) {
+  /* Leave the middle of the scene available for labels on landscape phones. */
+  .summary {
+    width: clamp(224px, 39vw, var(--selection-width));
+  }
+
+  /* Keep the horizon compass clear in landscape. */
+  main[data-mode="Sky"] .summary {
+    bottom: var(--above-compass);
+  }
+
+  .selection-row .icon {
+    width: 36px;
+    height: 40px;
+  }
+
+  .summary > button {
+    min-height: 34px;
+    margin-top: 0;
+  }
+}

@@ -3,12 +3,15 @@
 ## Navigation and shortcuts
 
 - Globe opens with the selected satellite in view. The blue dots are satellites. Drag to orbit Earth, pinch or scroll to zoom, and select a dot to view its details. Tap × beside the star on the tracking card to clear the selection. Clearing it in Ride returns you to Globe. Your favorites stay saved. When a selected object moves behind Earth or outside the view, use the crosshair on its card to center it. Search by name, object ID or NORAD ID. ISS, Tiangong and Hubble also appear under their common names. The details panel includes the catalog name. Press / for search and Escape to close a panel.
-- Switch between Globe, Map, Ride, Sky and Radar. Globe and Ride share a camera transition that respects the device’s reduced-motion preference. Switching views keeps the selected satellite and time.
+- Switch between Globe, Map, Ride, Sky and Radar. Globe and Ride share a camera transition that respects the device’s reduced-motion preference. Switching views keeps the selected satellite and time. The same tracking card sits above the timeline in all five views. Tap the name for details or the star to save a favorite.
+- To hide controls on phones, open **Layers & settings** and choose **Hide controls**. On larger screens, use the expand icon in the header. Tap the top-right restore button or press Escape to bring the controls back.
 - Bookmark the current address to reopen the same view and satellite. Back and Forward move through changes to either one. Clearing the selection sets `sat=none`, so the tracking card stays closed after a refresh.
 - On desktop, collapse the sidebar for more space and select an object to open its details. On phones, use the bottom bar to change views. The top controls fade while you drag the globe, map or sky and return when you lift your finger. Swipe down on a panel header to close it. Layer settings includes Battery saver and optional Touch feedback on devices that support vibration.
 - With panels closed, keys 1–5 switch to Globe, Map, Ride, Sky and Radar in that order. B toggles the sidebar, L opens Layers, T opens Tonight and F opens Finder once a location is set. Space pauses or resumes playback when a control is not focused. Expand the timeline to play a full day in one minute.
 
 ## Globe, Map and Ride
+
+- In Globe and Map, pinch, scroll or use the + and − keys to zoom. Choose **Fit Earth** in the top toolbar or press Home to see the whole Earth again.
 
 - Open Layer settings and expand Earth to switch between Earth and Atlas or adjust lighting, cloud cover and terrain. Atlas sharpens coastlines, lakes and country borders as you zoom in or ride a satellite. Use Orbital overlays for the footprint and orbital plane. Environment includes the Moon and cinematic tour. Performance includes Battery saver. Save satellites with the star and choose Favorites from All satellites to plot a custom group.
 - In Globe, the selected satellite’s past orbit fades behind it. The path ahead stays bright, even when paused. Use Layers to color the track by sunlight or altitude and to inspect Earth’s shadow, the orbital plane, ascending node, inclination and direction of travel. The formation view groups nearby objects by launch or known constellation within the current filter. These are illustrative groupings. The velocity arrow shows direction and the shadow overlay is shortened for display.
@@ -22,7 +25,7 @@
 - On slower connections, a translucent preview shimmers until the detailed spacecraft fades in. Reduced motion keeps the preview still. If the download fails, the simpler model returns to full color. Auto uses a smaller model on phones. Light graphics, Battery saver and Auto with data saving skip model downloads.
 - In Ride, **Layers → Geographic labels** shows or hides names on the globe. Cities stay in view as you fly. In less populated areas, look for quieter names of countries, islands and seas. Tap a city to see its country. Tap elsewhere on Earth for the nearest listed city within 75 km or the approximate region. Tap the marker again to dismiss it. The browser remembers the setting separately from Map labels.
 - Open Layer settings from Globe to visit the Moon, zoom out to its orbit, see the selected satellite’s horizon footprint or display a reference shell. The shells use spherical altitudes of 550 km, 20,200 km and 35,786 km. The footprint assumes a spherical Earth and an unobstructed view to the geometric horizon. It does not account for antenna patterns or terrain.
-- Start the cinematic tour in Layer settings. The one-minute loop visits Earth, the selected spacecraft, its forward view and the Moon. Escape or the corner button exits. Reduced motion uses discrete shots. Three-dimensional layers and tours require WebGL 2.
+- Start the cinematic tour from Layers or use the clapperboard in the Globe or Ride toolbar on larger screens. The one-minute loop visits Earth, the selected spacecraft, its forward view and the Moon. Escape or the corner button exits. Reduced motion uses discrete shots. Three-dimensional layers and tours require WebGL 2.
 
 ## Time and sharing
 
@@ -36,9 +39,10 @@
 - Open Tonight and choose an observation point. You can enter an elevation in metres. Location stays in session memory. The main card recommends a sighting. Select a marker on the timeline to change that card. A numbered marker opens a list of sightings close together in time. Preview pauses Sky at the peak. Find opens the live Finder. The calendar button downloads an event with a ten-minute alarm. Import it into a calendar that supports alarms.
 - Next 24 hours and 7 days cover the selected, saved and featured objects plus a short list of observation targets. Choose a minimum elevation between 5° and 60° to avoid low passes. The card estimates brightness and explains when a viewing window ends. Disable the visibility filter to inspect other passes.
 - In live Sky, when the selected satellite is below the horizon, the tracking card shows its next predicted sighting within 24 hours. Choose Preview to see the peak. If no sighting matches, choose 7 days to check the week for that satellite.
-- In Sky, Horizon shows the compass direction and elevation above the horizon. Drag to pan and use the crosshair to resume following. Solid and dashed lines show the past and future path. Chart looks upward with east on the left when north is at the top. Tap the orientation control to turn the chart.
+- In Sky, Horizon shows the compass direction and elevation above the horizon. Drag to pan and use the crosshair on the tracking card to resume following. Solid and dashed lines show the past and future path. Chart looks upward with north at the top and east on the left, just like Radar.
 - Replay runs through the selected window in about 15 seconds for typical low orbits. Use the timeline to scrub or jump to Start, Peak or End. A peak that coincides with either endpoint shares its button. Replay pauses at the end. The preview gives a direction, elevation and the reason the viewing window ends. Back to forecasts restores your filters, day and list position. Choose Go live to return to the device clock.
-- In Radar, set a location and look at the sky as if facing up. The center is directly overhead and the outer ring is the horizon. North is up and east is left. The amber ring marks the minimum elevation. Select a contact to see its details or follow it in Sky. The scope uses the current satellite group and simulation time. The upcoming pass list uses the planner’s smaller selection of targets and the real clock.
+- In Radar, set a location and look at the sky as if facing up. The center of the rings is directly overhead and the outer ring is the horizon. North is up and east is left. The amber ring marks the minimum elevation. Select a contact to see its details or follow it in Sky. The scope uses the current satellite group and simulation time. The upcoming pass list uses the planner’s smaller selection of targets and the real clock.
+- In Radar and Sky → Chart, pinch or scroll to zoom up to 8×. Drag to pan and tap the zoom level on the right to fit the whole plot again. With the plot focused, use + and − to zoom, arrow keys to pan while zoomed and Home to reset. The first keyboard zoom centers the selected satellite if it’s on the plot.
 
 ## Earth effects
 
@@ -62,12 +66,16 @@ In Sky, set an observation point, select a satellite and choose Finder. The simu
 - **Upcoming** marks the predicted start position, even hours ahead. If it's outside your view, follow the arrow. The countdown below the satellite name shows how long until the viewing window opens.
 - **Approaching** highlights the final five minutes. Keep aiming at the same start position as the countdown runs down.
 - **Visible now** tracks the moving object and counts down the remaining time. Visibility is an estimate. Clouds, terrain and local light can still obscure the satellite.
-- **Pass complete** appears for 20 seconds after the window closes. Finder then returns to the sky or shows the next opportunity.
+- **Pass complete** shows the finished path for 20 seconds after the window closes. Finder then returns to the sky or shows the next opportunity.
+
+The dashed line shows the predicted route ahead. The solid line shows the part already traveled. The two meet at the satellite marker. The path uses the same direction reference as the marker and is hidden when only tilt is available or the signal is paused. **Satellite path** in Finder settings shares the selected path setting with Layers.
 
 Camera and Compass each require an explicit action. Camera switches to the live device clock, requests video only and draws the sky locally over the feed. Closing Finder or hiding the page stops the tracks and orientation listeners. For a phone, use a top-level HTTPS page. Availability depends on browser permissions and device sensors. Manual pointing stays available when access is denied.
 
 Turn on Compass to use the device heading. Finder shows **Low accuracy** when the phone reports a large uncertainty. If the device can only measure motion or tilt, Finder shows elevation guidance and hides direction markers until a bearing is available. If readings are interrupted, **Signal paused** marks the last direction. Tracking resumes automatically when readings return. Turn Compass off to aim manually.
 
-**Finder settings** shows the reported accuracy when available and lets you adjust field of view, stars and constellations. **Advanced alignment** is available when the device can track turns. Any heading correction lasts only for the current Compass session. A device bearing automatically replaces a reference set during relative motion.
+**Field of view** sets how much sky the overlay spans along the longer screen edge. The default 68° is an estimate. Changing it leaves the center fixed and shifts objects farther from the center by a larger amount. It does not change the camera lens or compass heading. Adjust it only if the center lines up and objects near the edges appear too far apart or too close together.
+
+**Advanced alignment** is available when the device can track turns. Any heading correction lasts only for the current Compass session. A device bearing automatically replaces a reference set during relative motion.
 
 Bearings, roll and lens alignment are approximate. The application does not correct for magnetic declination or lens distortion. The Finder overlay is a guide. The illustrated Moon and Sun discs are enlarged for readability.

@@ -108,6 +108,27 @@ describe("Ride locations", () => {
     expect(draw().some((label) => label.kind === "pin")).toBe(false);
   });
 
+  it("slides a pin beside the selection when the camera buttons block the space above it", () => {
+    const camera = new PerspectiveCamera(64, 1, 0.001, 10);
+    camera.position.set(...normal({ lat: 51.502, lon: -0.119 })).multiplyScalar(1.066);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+
+    const { layout, pick } = rideLabelLayout();
+    const controls = [
+      { left: 110, right: 290, top: 100, bottom: 148 },
+      { left: 10, right: 170, top: 235, bottom: 290 },
+    ];
+    const draw = () => layout(camera, 400, 400, controls);
+    const city = draw().find((label) => label.anchor.name === "London")!;
+    pick(camera, 0, 0, 400, 400);
+    const pin = draw().find((label) => label.kind === "pin")!;
+
+    expect(pin.top).toBe(city.y);
+    expect(pin.x - pin.halfWidth).toBeGreaterThan(controls[1]!.right);
+    expect(pin.x + pin.pinOffset).toBeCloseTo(city.x);
+  });
+
   it("refreshes nearby cities when a flight jumps to a different hemisphere", () => {
     const camera = new PerspectiveCamera(64, 1.5, 0.001, 10);
     const { layout } = rideLabelLayout();

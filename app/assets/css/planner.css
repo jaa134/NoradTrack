@@ -227,14 +227,12 @@
   font-size: var(--text-small);
 }
 
-.forecast-note {
-  margin-top: var(--space-12);
+.planner details[open] summary {
+  margin-bottom: var(--space-8);
 }
 
-.cinema-button {
-  position: absolute;
-  bottom: calc(var(--bottom) + var(--dock) + 19px);
-  right: calc(var(--pad) + 60px);
+.forecast-note {
+  margin-top: var(--space-12);
 }
 
 @media (--narrow), (--short) {
@@ -277,24 +275,6 @@
 
   .forecast-entry .forecast-actions button {
     min-height: 44px;
-  }
-}
-
-@media (--narrow) {
-  .cinema-button {
-    right: var(--pad);
-    bottom: calc(var(--bottom) + var(--dock) + 76px);
-  }
-
-  .tools ~ .cinema-button {
-    right: calc(var(--pad) + 54px);
-    bottom: calc(var(--bottom) + var(--dock) + 19px);
-  }
-}
-
-@media (max-width: 530px), (--short) {
-  .cinema-button {
-    display: none;
   }
 }
 

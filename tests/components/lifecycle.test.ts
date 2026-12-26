@@ -97,7 +97,7 @@ it("releases sensors and video when hidden, on page exit and on unmount", () => 
   expect(release).toHaveBeenCalledTimes(3);
 });
 
-it("handles keyboard navigation, ignores typing and removes shortcuts on unmount", async () => {
+function mountControls() {
   const s = useTracker();
   const wrapper = mount(
     defineComponent({
@@ -109,8 +109,17 @@ it("handles keyboard navigation, ignores typing and removes shortcuts on unmount
     { attachTo: document.body },
   );
 
-  const key = (key: string, options: KeyboardEventInit = {}) =>
-    window.dispatchEvent(new KeyboardEvent("keydown", { key, ...options }));
+  function key(key: string, options: KeyboardEventInit = {}) {
+    const event = new KeyboardEvent("keydown", { key, cancelable: true, ...options });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  return { s, wrapper, key };
+}
+
+it("handles keyboard navigation, ignores typing and removes shortcuts on unmount", async () => {
+  const { s, wrapper, key } = mountControls();
   await wrapper.trigger("keydown", { key: "l" });
 
   key("l", { ctrlKey: true });
@@ -145,6 +154,62 @@ it("handles keyboard navigation, ignores typing and removes shortcuts on unmount
   wrapper.unmount();
   key("l");
   expect(s.panel).toBeNull();
+});
+
+it.each(["Map", "Globe"] as const)(
+  "keeps %s shortcuts available with controls hidden and respects browser zoom",
+  async (mode) => {
+    const { s, wrapper, key } = mountControls();
+    s.changeMode(mode);
+    const { zoomToken, homeToken } = s;
+
+    await wrapper.trigger("keydown", { key: "+" });
+    expect(key("=", { metaKey: true })).toBe(false);
+    expect(key("-", { ctrlKey: true })).toBe(false);
+    expect(s.zoomToken).toBe(zoomToken);
+
+    key("l");
+    expect(key("+")).toBe(false);
+    expect(key("Home")).toBe(false);
+    wrapper.vm.toggleClean();
+    expect(s.panel).toBeNull();
+    expect(wrapper.vm.clean).toBe(true);
+    expect(key("=")).toBe(true);
+    expect(s.zoomToken).toBe(zoomToken + 1);
+    expect(key("-")).toBe(true);
+    expect(s.zoomToken).toBe(zoomToken);
+    expect(key("Home")).toBe(true);
+    expect(s.homeToken).toBe(homeToken + 1);
+  },
+);
+
+it("leaves zoom and Home to the active camera outside the Earth view", () => {
+  const { s, key, wrapper } = mountControls();
+  const { zoomToken, homeToken } = s;
+
+  function expectInactive() {
+    expect(wrapper.vm.showFitEarth).toBe(false);
+    expect(key("+")).toBe(false);
+    expect(key("Home")).toBe(false);
+  }
+
+  s.visitMoon();
+  expectInactive();
+  s.visitMoon();
+  s.polarFocus = true;
+  expectInactive();
+  s.place = { lat: 0, lon: 0 };
+
+  for (const mode of ["Radar", "Sky", "Ride"] as const) {
+    s.changeMode(mode);
+    expectInactive();
+  }
+
+  s.startTour();
+  expect(key("+")).toBe(false);
+  expect(key("Home")).toBe(false);
+  expect(s.zoomToken).toBe(zoomToken);
+  expect(s.homeToken).toBe(homeToken);
 });
 
 it("recovers from lost contexts only once and cancels the recovery timer on exit", () => {

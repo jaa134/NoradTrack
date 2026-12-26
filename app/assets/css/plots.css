@@ -1,0 +1,30 @@
+.clean .plot-tool {
+  display: none;
+}
+
+.plot-tool {
+  right: var(--pad);
+  bottom: var(--above-timeline);
+  width: 48px;
+  height: 46px;
+  padding: 0;
+}
+
+.plot-reset {
+  flex-direction: column;
+  gap: 0;
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+/* Allow the reset button to sit beside the shared card without moving the plot. */
+main[data-mode="Sky"]:has(.plot-tool) .summary {
+  max-width: calc(100% - 2 * var(--pad) - 48px - var(--control-gap));
+}
+
+@media (--short) and (min-width: 491px) {
+  .plot-tool {
+    bottom: var(--above-compass);
+  }
+}

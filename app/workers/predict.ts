@@ -40,15 +40,18 @@ self.onmessage = async ({ data }: MessageEvent<PredictionRequest>) => {
     }
 
     const until = time + days * 24 * hour;
+    // Only Finder searches backward for the selected satellite. Include the
+    // start of long passes even when the forecast refreshes mid-sighting.
+    const lookback = data.finder ? hour : 0;
     let lastYield = performance.now();
 
     const lookup = async (id: number) => {
-      const k = days + "/" + id;
+      const k = [days, id, lookback].join("/");
 
       if (!cache.has(k)) {
         const row = index.get(id);
         if (!row) return [];
-        const search = passSearch(row, place, from, days * 24 * hour + bucketMs, minimum);
+        const search = passSearch(row, place, from - lookback, days * 24 * hour + bucketMs + lookback, minimum);
 
         for (;;) {
           const step = search.next();

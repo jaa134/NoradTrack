@@ -1,17 +1,20 @@
 <script setup lang="ts">
+  import { computed, ref, toRef, watch } from "vue";
   import { satelliteName, locationLabel, clock } from "../lib/display";
-  import { PhMapPin, PhCrosshair, PhArrowRight, PhBroadcast } from "@phosphor-icons/vue";
+  import { PhMapPin, PhArrowRight, PhBroadcast } from "@phosphor-icons/vue";
   import { useCanvas, type Surface } from "../composables/useCanvas";
+  import { usePlotNavigation } from "../composables/usePlotNavigation";
   import { useTracker } from "../stores/tracker";
-  import { compass, featured, rad, type Pass } from "../lib/orbit";
+  import { compass, featured, rad } from "../lib/orbit";
   import { countdown } from "../lib/planner";
   import { overheadPoint } from "../lib/horizon";
-  import type { Contact } from "../lib/radar";
+  import { fitPlot, type Point } from "../lib/plotViewport";
 
   const s = useTracker();
 
-  const surface = ref<HTMLCanvasElement>(),
-    filter = toRef(s, "radarFilter");
+  const surface = ref<HTMLCanvasElement>();
+  const scope = ref<HTMLElement>();
+  const filter = toRef(s, "radarFilter");
 
   const scoped = computed(() => new Set(s.mask));
   const contacts = computed(() => (s.data?.contacts ?? []).filter((c) => scoped.value.has(c.index)));
@@ -26,7 +29,11 @@
         : contacts.value.filter((c) => saved.value.has(s.catalogue[c.index]?.id ?? 0)),
   );
 
-  const nearest = computed(() => listed.value.find((c) => c.index === s.selectedInfo?.index));
+  const selectedContact = computed(() => {
+    const index = s.selectedInfo?.index;
+    return listed.value.find((contact) => contact.index === index);
+  });
+
   const describe = (id: number) => satelliteName(id, s.byID.get(id)?.name);
 
   const next = computed(() =>
@@ -35,10 +42,57 @@
       .slice(0, 3),
   );
 
-  const idOf = (c: Contact) => s.catalogue[c.index]!.id;
-  const hits: { x: number; y: number; id: number }[] = [];
-  const history = new Map<number, Array<{ t: number; az: number; el: number }>>();
-  const request = useCanvas(surface, draw, undefined, () => (s.power ? 1 : 2));
+  // Cache positions in horizon radii. Moving the viewport only needs a scale
+  // and translation, even with thousands of contacts and their motion trails.
+  const dots = computed(() => {
+    const { catalogue, selected } = s;
+    const accent = new Set([...s.saved, ...featured, selected]);
+
+    const points = listed.value.map((contact) => {
+      const id = catalogue[contact.index]?.id;
+      const [x, y] = overheadPoint(contact.az, contact.el);
+      const priority = id !== undefined && accent.has(id);
+      const layer = id === selected ? 3 : priority ? 2 : contact.visible ? 1 : 0;
+      return { id, contact, x, y, priority, layer };
+    });
+
+    return points.sort((a, b) => a.layer - b.layer);
+  });
+
+  const hits: (Point & { id: number })[] = [];
+  const history = new Map<number, (Point & { time: number })[]>();
+
+  function recordTrails() {
+    const time = s.data?.time;
+    if (time === undefined) return;
+
+    for (const [id, trail] of history) {
+      if (Math.abs(trail.at(-1)!.time - time) > 45000) history.delete(id);
+    }
+
+    for (const { id, x, y } of dots.value) {
+      if (!id) continue;
+      const trail = history.get(id) ?? [];
+      if (trail.at(-1)?.time === time) continue;
+      trail.push({ x, y, time });
+      if (trail.length > 12) trail.shift();
+      history.set(id, trail);
+    }
+  }
+
+  const request = useCanvas(
+    surface,
+    draw,
+    () => [scope.value],
+    () => (s.power ? 1 : 2),
+  );
+
+  const plot = usePlotNavigation(request, () => {
+    const contact = selectedContact.value;
+    if (!contact) return;
+    const [x, y] = overheadPoint(contact.az, contact.el);
+    return { x, y };
+  });
 
   function choose(id: number) {
     if (!id) return;
@@ -48,6 +102,7 @@
   }
 
   function hit(e: MouseEvent) {
+    if (!plot.wasTap()) return;
     const box = surface.value!.getBoundingClientRect();
     let nearest = 16,
       id = 0;
@@ -64,14 +119,14 @@
     if (id) choose(id);
   }
 
-  function preview(p: Pass) {
-    s.previewPass(p);
-  }
-
   function draw({ ctx, w, h }: Surface) {
-    const r = Math.max(10, Math.min(w, h) / 2 - 29),
-      cx = w / 2,
-      cy = h / 2;
+    // The canvas fills the viewport. Keep fractional grid edges intact so the
+    // plotted positions and pointer coordinates share the same origin.
+    const frame = scope.value!.getBoundingClientRect();
+    const fit = fitPlot(frame.width, frame.top, frame.bottom);
+    fit.x += frame.left;
+
+    const { radius: r, x: cx, y: cy } = plot.project(fit);
     ctx.translate(cx, cy);
 
     function circle(x: number, y: number, r: number, color: string, fill = false) {
@@ -113,7 +168,7 @@
       if (major) {
         ctx.font = i % 90 === 0 ? "bold 13px system-ui" : "10px system-ui";
         ctx.fillStyle = i === 0 ? "#79f6d9" : "#bbd2e9";
-        ctx.fillText(compass(i), x * (r + 16), y * (r + 16));
+        ctx.fillText(compass(i), x * (r + 12), y * (r + 12));
       }
     }
 
@@ -131,16 +186,20 @@
     circle(0, 0, 3, "#e6f7ff", true);
     circle(0, 0, 7, "#bcf1ff88");
     hits.length = 0;
-    const frame = s.data;
-    if (!frame) return;
-    const accent = new Set([...s.saved, ...featured, s.selected]);
-    const highlighted: Contact[] = [];
+    const { showPath, selected: selectedId } = s;
 
-    const paint = (c: Contact) => {
-      const id = idOf(c),
-        selected = id === s.selected,
-        priority = accent.has(id);
-      const [x, y] = overheadPoint(c.az, c.el, 0, r);
+    for (const dot of dots.value) {
+      const { id, contact: c, priority } = dot;
+      if (!id) continue;
+
+      const x = dot.x * r,
+        y = dot.y * r;
+      const px = x + cx,
+        py = y + cy;
+      if (px < -10 || px > w + 10 || py < -10 || py > h + 10) continue;
+      if (px >= 0 && px <= w && py >= 0 && py <= h) hits.push({ x: px, y: py, id });
+
+      const selected = id === selectedId;
       const color = selected
         ? "#ffcd82"
         : c.visible
@@ -150,19 +209,14 @@
             : c.lit
               ? "#a0c7e094"
               : "#7488ab66";
-      hits.push({ x: x + cx, y: y + cy, id });
-      const tail = history.get(id) ?? [];
-      if (tail.length && Math.abs(tail.at(-1)!.t - frame.time) > 45000) tail.length = 0;
-      if (tail.at(-1)?.t !== frame.time) tail.push({ t: frame.time, az: c.az, el: c.el });
-      if (tail.length > 12) tail.shift();
-      history.set(id, tail);
+      const trail = showPath && history.get(id);
 
-      if (s.showPath && tail.length > 1) {
+      if (trail && trail.length > 1) {
         ctx.strokeStyle = color;
         ctx.globalAlpha = 0.67;
         ctx.lineWidth = priority ? 1.6 : 1;
         ctx.beginPath();
-        for (const p of tail) ctx.lineTo(...overheadPoint(p.az, p.el, 0, r));
+        for (const p of trail) ctx.lineTo(p.x * r, p.y * r);
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
@@ -174,33 +228,28 @@
       if (priority) circle(x, y, size + 4, color);
 
       if (selected) {
-        ctx.textAlign = x > 0 ? "right" : "left";
+        ctx.textAlign = px > w / 2 ? "right" : "left";
         ctx.lineWidth = 4;
         ctx.strokeStyle = "#051423";
         ctx.font = "bold 12px system-ui";
-        const name = describe(s.selected).slice(0, 26),
-          dx = x + (x > 0 ? -12 : 12);
+        const name = describe(id).slice(0, 26),
+          dx = x + (px > w / 2 ? -12 : 12);
         ctx.strokeText(name, dx, y);
         ctx.fillStyle = color;
         ctx.fillText(name, dx, y);
       }
-    };
-
-    for (const c of listed.value) {
-      if (!s.catalogue[c.index]) continue;
-      if (c.visible || accent.has(idOf(c))) highlighted.push(c);
-      else paint(c);
     }
-
-    highlighted.sort((a, b) => Number(accent.has(idOf(a))) - Number(accent.has(idOf(b)))).forEach(paint);
-    for (const [id, tail] of history) if (Math.abs(tail.at(-1)!.t - frame.time) > 45000) history.delete(id);
   }
 
-  watch([listed, () => s.selected, () => s.showPath, () => s.minimum, saved], request);
+  watch(dots, recordTrails, { immediate: true });
+  watch([dots, () => s.showPath, () => s.minimum], request);
 
   watch(
     () => s.place,
-    () => history.clear(),
+    () => {
+      history.clear();
+      plot.reset();
+    },
   );
 </script>
 
@@ -215,93 +264,104 @@
       Set radar location
     </button>
     <template v-else>
-      <div class="radar-scope">
-        <div class="radar-filter glass">
-          <button
-            v-for="f in ['All', 'Visible', 'Favorites'] as const"
-            :key="f"
-            :aria-pressed="filter === f"
-            @click="filter = f"
-          >
-            {{ f === "Visible" ? "Possible" : f }}
-            <span v-if="f !== 'Favorites'">{{ f === "All" ? contacts.length : visible.length }}</span>
-          </button>
-        </div>
-
+      <div
+        ref="scope"
+        class="radar-scope"
+      >
         <canvas
           ref="surface"
+          class="surface"
           role="img"
-          :aria-label="listed.length + ' satellites above the horizon. North up, east left.'"
+          tabindex="0"
+          :class="{ zoomed: plot.zoom.value > 1 }"
+          :aria-label="
+            listed.length +
+            ' satellites above the horizon. North up, east left. Pinch or use plus and minus to zoom. Drag or use arrows to pan. Home resets the view.'
+          "
+          v-on="plot.events"
           @click="hit"
         />
+      </div>
 
-        <div
-          v-if="!listed.length && s.data?.contacts"
-          class="radar-guide"
+      <div class="radar-filter glass">
+        <button
+          v-for="f in ['All', 'Visible', 'Favorites'] as const"
+          :key="f"
+          :aria-pressed="filter === f"
+          @click="filter = f"
         >
-          {{
-            filter === "Favorites"
-              ? "No favorites overhead"
-              : filter === "Visible"
-                ? "No possible sightings right now"
-                : "No overhead objects in this group"
-          }}
-        </div>
-        <div
-          v-else
-          class="radar-guide"
-        >
-          <i />
-          Possible sighting
-          <span>·</span>
-          East left · Center overhead
-        </div>
+          {{ f === "Visible" ? "Possible" : f }}
+          <span v-if="f !== 'Favorites'">{{ f === "All" ? contacts.length : visible.length }}</span>
+        </button>
+      </div>
+
+      <div
+        v-if="!listed.length && s.data?.contacts"
+        class="radar-guide"
+      >
+        {{
+          filter === "Favorites"
+            ? "No favorites overhead"
+            : filter === "Visible"
+              ? "No possible sightings right now"
+              : "No overhead objects in this group"
+        }}
+      </div>
+      <div
+        v-else
+        class="radar-guide"
+      >
+        <i />
+        Possible sighting
+        <span>·</span>
+        {{ plot.zoom.value > 1 ? "Drag to pan · North up" : "East left · Center overhead" }}
       </div>
 
       <div
         v-if="!s.panel"
-        class="radar-strip glass"
+        class="radar-dock"
       >
-        <button
-          class="radar-place"
-          @click="s.panel = 'Location'"
-        >
-          <PhBroadcast />
-          {{ locationLabel(s.place) }}
-          <PhMapPin />
-        </button>
+        <div class="radar-strip glass">
+          <button
+            class="radar-place"
+            @click="s.panel = 'Location'"
+          >
+            <PhBroadcast />
+            {{ locationLabel(s.place) }}
+            <PhMapPin />
+          </button>
 
-        <button
-          v-if="nearest"
-          @click="choose(s.selected)"
-        >
-          {{ describe(s.selected) }} · {{ compass(nearest.az) }} {{ Math.round(nearest.el) }}°
-          <PhCrosshair />
-        </button>
+          <small class="radar-heading">
+            <template v-if="!next.length && !s.calculating">No matching passes</template>
+            <template v-else-if="s.live">Upcoming sightings</template>
+            <template v-else><span>Simulation · </span>Live pass times</template>
+          </small>
 
-        <small>
-          {{ s.live ? "Upcoming sightings · tracked objects" : "Simulation · upcoming times are live" }}
-        </small>
-
-        <button
-          v-for="p in next"
-          :key="p.id + '-' + p.start.time"
-          @click="preview(p)"
-        >
-          <span>
-            {{ describe(p.id) }}
+          <button
+            v-for="p in next"
+            :key="p.id + '-' + p.start.time"
+            class="radar-pass"
+            @click="s.previewPass(p)"
+          >
+            <span>{{ describe(p.id) }}</span>
             <small>{{ clock(p.start.time) }} · {{ compass(p.start.az) }} → {{ compass(p.end.az) }}</small>
-          </span>
-          <b>{{ countdown(p.start.time - s.now) }}</b>
-        </button>
+            <b>{{ countdown(p.start.time - s.now) }}</b>
+          </button>
 
-        <button
-          v-if="!next.length"
-          @click="s.panel = 'Passes'"
-        >
-          {{ s.calculating ? "Checking passes…" : "No match · See all passes" }}
-          <PhArrowRight />
-        </button>
+          <button
+            v-if="!next.length"
+            class="radar-empty"
+            @click="s.panel = 'Passes'"
+          >
+            {{ s.calculating ? "Checking…" : "See all passes" }}
+            <PhArrowRight />
+          </button>
+        </div>
+
+        <PlotReset
+          :zoom="plot.zoom.value"
+          @reset="plot.reset"
+        />
       </div>
     </template>
   </section>

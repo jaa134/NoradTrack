@@ -6,5 +6,7 @@
 @import "./finder.css";
 @import "./navigation.css";
 @import "./radar.css";
+@import "./plots.css";
 @import "./panels.css";
 @import "./tracking.css";
+@import "./selection.css";

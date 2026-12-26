@@ -97,17 +97,6 @@ main[data-mode="Sky"]:not(.clean) .visual {
   padding: 0 13px;
 }
 
-.ride-controls .icon {
-  padding: 0;
-  width: 40px;
-  height: 40px;
-}
-
-.ride-controls .icon[aria-pressed="true"] {
-  background-color: #7ff9df12;
-  color: var(--accent);
-}
-
 .ride-meta,
 .sky-readout {
   position: absolute;
@@ -122,8 +111,7 @@ main[data-mode="Sky"]:not(.clean) .visual {
   color: var(--accent);
 }
 
-.ride-meta small,
-.sky-readout small {
+.ride-meta small {
   grid-column: 1;
 }
 
@@ -195,7 +183,7 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
   .ride-meta,
   .sky-readout {
     top: auto;
-    bottom: calc(var(--bottom) + var(--dock) + 82px);
+    bottom: calc(var(--above-timeline) + var(--selection-height) + var(--control-gap));
     left: var(--pad);
     right: auto;
     font-size: var(--text-label);
@@ -207,10 +195,6 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
 
   .sky-readout {
     padding: 5px 10px;
-  }
-
-  .sky-readout:has(small) {
-    display: none;
   }
 
   .previewing .playback .replay {
@@ -230,15 +214,6 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
     min-width: 76px;
   }
 
-  .previewing .playback select {
-    max-width: 55px;
-  }
-
-  .previewing.glass {
-    gap: 5px 6px;
-    padding-inline: 10px;
-  }
-
   .ride-controls button {
     padding: 0 10px;
   }
@@ -250,7 +225,7 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
     font-size: var(--text-small);
   }
 
-  .ride-controls button:not(.icon) svg {
+  .ride-controls button svg {
     display: none;
   }
 
@@ -285,14 +260,13 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
   .ride-meta,
   .sky-readout {
     top: auto;
-    bottom: calc(var(--bottom) + var(--dock) + 9px);
-    right: calc(var(--pad) + 56px);
+    bottom: var(--above-timeline);
+    right: var(--pad);
     padding: 5px 10px;
     font-size: var(--text-small);
   }
 
-  .ride-meta small,
-  .sky-readout small {
+  .ride-meta small {
     display: none;
   }
 
@@ -312,18 +286,12 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
     gap: 0;
   }
 
-  .ride-controls .icon {
-    min-height: 32px;
-    height: 32px;
-  }
-
   main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
     top: 110px;
   }
 }
 
 @media (--short) and (max-width: 650px) {
-  .sky-readout:has(small),
   .ride-meta:not(:has(button)),
   .ride-meta > span {
     display: none;
@@ -349,7 +317,7 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
 }
 
 @media (--short) and (max-width: 365px) {
-  main[data-mode="Ride"] .ride-controls button svg {
+  .ride-controls button svg {
     display: none;
   }
 }
@@ -361,7 +329,7 @@ main:is([data-mode="Sky"], [data-mode="Ride"]) .indicators {
   }
 }
 
-.sky-readout:has(button) {
+.sky-readout {
   top: max(178px, 50%);
   left: 50%;
   right: auto;

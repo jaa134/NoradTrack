@@ -120,7 +120,7 @@
 
       const origin = el.getBoundingClientRect();
       const reserved = Array.from(
-        document.querySelectorAll<HTMLElement>(".map-options, .tools, .immersive, .actions, .summary, .indicators"),
+        document.querySelectorAll<HTMLElement>(".map-options, .restore-controls, .actions, .summary, .indicators"),
       )
         .filter((n) => n.offsetWidth && getComputedStyle(n).visibility !== "hidden")
         .map((n) => {

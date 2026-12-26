@@ -22,7 +22,22 @@
   --space-8: 8px;
   --space-12: 12px;
   --space-16: 16px;
+  --space-20: 20px;
   --text-caption: 11px;
   --text-small: 12px;
   --text-label: 13px;
+}
+
+main {
+  --control-gap: var(--space-8);
+  --selection-width: 336px;
+  --selection-height: 56px;
+  --above-timeline: calc(var(--bottom) + var(--dock) + 18px);
+}
+
+@media (--tablet), (--short), (max-height: 680px) {
+  main {
+    --above-timeline: calc(var(--bottom) + var(--dock) + var(--control-gap));
+    --above-compass: calc(var(--above-timeline) + 26px);
+  }
 }

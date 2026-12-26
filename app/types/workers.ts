@@ -16,7 +16,8 @@ export type FrameRequest = {
   indices?: number[];
   smooth: boolean;
   path: boolean;
-  sky: boolean;
+  // true follows the clock. Finder can instead request one fixed viewing window.
+  sky: boolean | { start: number; end: number };
   time: number;
   id: number;
   place: Place | null;
@@ -49,6 +50,7 @@ export type PredictionRequest =
       days: number;
       minimum: number;
       trains: boolean;
+      finder?: boolean;
     };
 
 export type PredictionReply = { request: number } & (
