@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { controls, openTracker, test } from "./explorer";
+import { pinchOut, touchDrag } from "./touch";
 
 // Read the selected satellite at its painted position, including the radar's canvas translation.
 async function trackMarker(page: Page) {
@@ -59,26 +60,14 @@ async function pinchToZoom(page: Page, center: { x: number; y: number }) {
   const reset = page.locator(".plot-reset");
   await expect(reset).toBeHidden();
 
-  const session = await page.context().newCDPSession(page);
-  const fingers = (gap: number) => [
-    { x: center.x - gap, y: center.y, id: 1 },
-    { x: center.x + gap, y: center.y, id: 2 },
-  ];
-  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(30) });
-  await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(60) });
-  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await session.detach();
+  await pinchOut(page, center, 30);
 
   await expect(reset).toHaveText("2×");
 }
 
 async function drag(page: Page, from: { x: number; y: number }, dx: number) {
   if (controls(page).mobile) {
-    const session = await page.context().newCDPSession(page);
-    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
-    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x + dx, y: from.y }] });
-    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await session.detach();
+    await touchDrag(page, from, { x: from.x + dx, y: from.y });
   } else {
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
@@ -125,6 +114,7 @@ test("pass chart zoom centers the satellite, pans and resets without disturbing 
   await drag(page, zoomed, 42);
   await expect.poll(async () => (await marker(canvas)).x).toBeCloseTo(zoomed.x + 42, 0);
   await tap("Reset zoom");
+  await expect(reset).toBeHidden();
   await expect.poll(() => marker(canvas)).toEqual(original);
 
   await canvas.press("Equal");
@@ -302,6 +292,7 @@ test("Radar zoom and drag preserve tap selection at the painted position", async
   await expect(page.locator(".pass-guide")).toBeVisible();
   await tap("Radar");
   const radar = page.locator(".radar-scope canvas");
+  const reset = button("Reset zoom");
   await readyForGestures(page, radar);
   await expectFullPlot(page, radar);
   await expect(page.locator(".plot-tool")).toHaveCount(0);
@@ -317,11 +308,13 @@ test("Radar zoom and drag preserve tap selection at the painted position", async
     await page.mouse.wheel(0, -350);
   }
 
-  await expect(button("Reset zoom")).toHaveText("2×");
+  await expect(reset).toHaveText("2×");
   await expect(page.locator(".radar-filter button")).toHaveCount(3);
-  await expect(button("Reset zoom")).toBeVisible();
+  await expect(reset).toBeVisible();
   await expect(page.locator(".drawer")).toHaveCount(0);
   await tap("Reset zoom");
+  await expect(reset).toBeHidden();
+
   await radar.press("Equal");
   await expect.poll(async () => (await marker(radar)).y).toBeCloseTo(center.y, 0);
   await expectPaintBehindTimeline(radar);
@@ -329,6 +322,7 @@ test("Radar zoom and drag preserve tap selection at the painted position", async
   await expect.poll(async () => (await marker(radar)).x).toBeCloseTo(center.x + 52, 0);
   await expect(page.locator(".drawer")).toHaveCount(0);
   await reachable(".radar-filter button");
+
   const moved = await marker(radar);
   if (mobile) await page.touchscreen.tap(moved.x, moved.y);
   else await page.mouse.click(moved.x, moved.y);

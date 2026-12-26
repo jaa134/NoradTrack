@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { readSpacecraft } from "../fixtures/spacecraft";
 import { controls, openTracker, pausedOrbit, test } from "./explorer";
+import { pinchOut } from "./touch";
 
 declare global {
   interface Window {
@@ -71,15 +72,7 @@ test("Chase loads only the selected ISS model and supports zoom without selectin
   const y = Math.round(viewport.height / 2);
 
   if (mobile) {
-    const client = await page.context().newCDPSession(page);
-    const fingers = (gap: number) => [
-      { x: x - gap, y, id: 1 },
-      { x: x + gap, y, id: 2 },
-    ];
-
-    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(40) });
-    await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(80) });
-    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await pinchOut(page, { x, y }, 40);
   } else {
     await page.mouse.move(x, y);
     await page.mouse.wheel(0, -350);

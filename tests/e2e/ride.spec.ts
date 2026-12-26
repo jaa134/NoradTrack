@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { controls, openTracker, pausedOrbit, test } from "./explorer";
+import { touchDrag } from "./touch";
 
 const overEurope = pausedOrbit(25544);
 
@@ -89,30 +90,9 @@ async function dragChaseCamera(page: Page) {
     return;
   }
 
-  const client = await page.context().newCDPSession(page);
-
-  try {
-    // Chromium can consume the next tap after a fling. Use timestamps in
-    // seconds to model a 150 ms drag followed by 100 ms at rest.
-    const releaseTime = Date.now() / 1000;
-
-    await client.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x, y }],
-      timestamp: releaseTime - 0.25,
-    });
-
-    await client.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: x + 105, y: y + 55 }],
-      timestamp: releaseTime - 0.1,
-    });
-
+  await touchDrag(page, { x, y }, { x: x + 105, y: y + 55 }, async () => {
     await expect(button("Recenter camera")).toBeVisible();
-    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: releaseTime });
-  } finally {
-    await client.detach();
-  }
+  });
 
   // Ride temporarily disables the lens controls while dragging.
   await reachable(".ride-controls button, .ride-meta button");
