@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
+import TileLayer from "ol/layer/Tile.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { daylightWebP, loadDaylightTile } from "../../app/rendering/basemap/daylight";
 import { createMapTileGrid, mapExtent, mapTileURL } from "../../app/rendering/basemap/grid";
 import { createBasemap } from "../../app/rendering/basemap/layers";
+import { imageryFadeMs } from "../../app/rendering/terrain/fade";
 import { tileGrid, tileIndex, tileSpans } from "../../app/rendering/terrain/grid";
 import { tileURL } from "../../app/rendering/texturePaths";
 
@@ -41,6 +43,36 @@ describe("Basemap tile grid", () => {
 
 describe("Satellite daylight tiles", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("starts Satellite tiles earlier on desktop while keeping the compact threshold", () => {
+    const resolution = 360 / 3440;
+
+    for (const compact of [false, true]) {
+      const map = createBasemap({ pixelRatio: 1, compact, reducedMotion: false });
+      const detail = map.layers.find((layer) => layer instanceof TileLayer)!;
+      expect(resolution < detail.getMaxResolution()).toBe(!compact);
+      map.dispose();
+    }
+  });
+
+  it.each([true, false])("fades in Map imagery unless reduced motion is enabled (%s)", (reducedMotion) => {
+    const map = createBasemap({ pixelRatio: 1, compact: true, reducedMotion });
+    const detail = map.layers.find((layer) => layer instanceof TileLayer)!;
+    const tile = detail.getSource()!.getTile(0, 0, 0, 1)!;
+    const start = 1000;
+
+    const initial = tile.getAlpha("map", start);
+    const halfway = tile.getAlpha("map", start + imageryFadeMs / 2);
+
+    if (reducedMotion) expect(initial).toBe(1);
+    else {
+      expect(halfway).toBeGreaterThan(initial);
+      expect(halfway).toBeLessThan(1);
+    }
+
+    expect(tile.getAlpha("map", start + imageryFadeMs)).toBe(1);
+    map.dispose();
+  });
 
   // Unmasked ocean, city lights and an overview with an odd-length alpha chunk.
   it.each(["0", "344", "2/108"])("preserves the compressed color data in %s.webp", async (tile) => {

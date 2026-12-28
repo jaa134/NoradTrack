@@ -2,7 +2,7 @@ import * as T from "three";
 import { atmosphereFragment } from "./atmosphere";
 import { makeAurora } from "./aurora";
 import { cloudNoise } from "./clouds";
-import { tileBudget, tileGrid } from "./terrain/grid";
+import { maxTileSlots, tileGrid } from "./terrain/grid";
 import type { TerrainCache } from "./terrain/cache";
 import atlasSampling from "./shaders/atlas.glsl?raw";
 import cityLights from "./shaders/cityLights.glsl?raw";
@@ -33,7 +33,7 @@ const cloudRadii = {
 const surfaceDefines = {
   ...cloudRadii,
   TILE_SIZE: tileGrid.tileSize,
-  TILE_SLOTS: tileBudget.high,
+  TILE_SLOTS: maxTileSlots,
   FADE_START_TEXELS_PER_PIXEL: tileGrid.fadeStartTexelsPerPixel,
   MAX_TEXELS_PER_PIXEL: tileGrid.maxTexelsPerPixel,
   HORIZON_ANISOTROPY: tileGrid.horizonAnisotropy,
@@ -52,6 +52,10 @@ export function makeGlobe(
     ...terrain.uniforms,
     day: { value: textures.earth },
     night: { value: textures.night },
+    baseDay: { value: textures.earth },
+    baseNight: { value: textures.night },
+    dayBlend: { value: 1 },
+    nightBlend: { value: 1 },
     atlas: { value: textures.atlas },
     heightMap: { value: textures.height },
     relief: { value: 1 },

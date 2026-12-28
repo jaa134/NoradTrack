@@ -2,6 +2,7 @@ import ImageLayer from "ol/layer/Image.js";
 import TileLayer from "ol/layer/Tile.js";
 import Static from "ol/source/ImageStatic.js";
 import ImageTile from "ol/source/ImageTile.js";
+import { imageryFadeMs } from "../terrain/fade";
 import { tileGrid } from "../terrain/grid";
 import { textureURL } from "../texturePaths";
 import { createAtlasLayer } from "./atlas";
@@ -30,9 +31,8 @@ function globalImage(name: "earth" | "atlas") {
 }
 
 function createDetailLayer({ pixelRatio, compact, reducedMotion }: DisplayOptions) {
-  const detailRatio = Math.min(pixelRatio, compact ? 1.5 : 2);
-
-  // Start loading local tiles as soon as the global image would stretch.
+  // On desktop, blend the next level in before the current one stretches.
+  const detailRatio = compact ? Math.min(pixelRatio, 1.5) : Math.min(pixelRatio, 2) * 1.2;
   const maxResolution = (360 * detailRatio) / globalImageWidth;
 
   return new TileLayer({
@@ -45,7 +45,7 @@ function createDetailLayer({ pixelRatio, compact, reducedMotion }: DisplayOption
       tileGrid: createMapTileGrid(detailRatio),
       tileSize: tileGrid.tileSize,
       wrapX: false,
-      transition: reducedMotion ? 0 : 180,
+      transition: reducedMotion ? 0 : imageryFadeMs,
       loader: loadDaylightTile,
     }),
   });

@@ -218,9 +218,15 @@ test("Globe keeps city lights sharp on both sides of the Gulf of Mexico", async 
 
 test("Chicago stays sharp during a zoom while the native tiles are pending", async ({ page }) => {
   await openEarth(page, "06:10:00", "clear");
-  const overview = page.waitForResponse((response) => response.url().endsWith("/surface/2/78.webp"));
+  let overviewLoaded = false;
+
+  // Capture fast responses, but give the tile its full wait after the camera moves.
+  page.on("response", (response) => {
+    if (response.ok() && response.url().endsWith("/surface/2/78.webp")) overviewLoaded = true;
+  });
+
   await frameGlobe(page, { x: 947, y: 519 }, 4);
-  await overview;
+  await expect.poll(() => overviewLoaded, { message: "Chicago overview did not load" }).toBe(true);
   await page.waitForLoadState("networkidle");
 
   // Hold the incoming level so a fast local server cannot hide a blurry frame.
@@ -233,9 +239,9 @@ test("Chicago stays sharp during a zoom while the native tiles are pending", asy
   });
 
   try {
-    const requested = page.waitForRequest(native);
     const { tap } = controls(page);
     await tap("Show controls");
+    const requested = page.waitForRequest(native);
     await page.keyboard.press("Equal");
     await requested;
     await tap("Hide controls");

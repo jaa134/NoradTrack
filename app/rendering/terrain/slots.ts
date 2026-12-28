@@ -1,113 +1,157 @@
 import * as T from "three";
+import { createImageryFade } from "./fade";
 import {
   horizonKey,
   horizonSpan,
   isHorizonTile,
   keyOnGrid,
+  maxTileSlots,
   tileAddress,
-  tileBudget,
   tileGrid,
   tilesOverlap,
   type TileSpan,
 } from "./grid";
 
-const fadeMs = 360;
 const { columns, rows } = tileGrid;
 
-export function createTileSlots() {
-  // Each texture layer belongs to at most one grid. Moving the ID and
-  // opacity between tables keeps the pixels on the GPU during a zoom.
-  const slots = Array.from({ length: tileBudget.high }, () => new T.Vector2(-1, 0));
-  const previous = slots.map(() => new T.Vector2(-1, 0));
-  const loadedAt = new Array<number>(tileBudget.high).fill(0);
+interface OverviewStorage {
+  hasCopy(slot: number): boolean;
+  save(slot: number, remaining: number): void;
+  restore(slot: number): void;
+  release(): void;
+}
+
+function createSlotTable() {
+  const slots = Array.from({ length: maxTileSlots }, () => new T.Vector2(-1, 0));
+  const fades = slots.map(() => createImageryFade());
+
+  function clear() {
+    for (const slot of slots) slot.set(-1, 0);
+  }
+
+  function advance(now: number, reducedMotion: boolean, capacity: number) {
+    let animating = false;
+
+    for (let i = 0; i < capacity; i++) {
+      const slot = slots[i]!;
+      if (slot.x < 0 || slot.y === 1) continue;
+
+      slot.y = fades[i]!.opacity(now, reducedMotion);
+      if (slot.y < 1) animating = true;
+    }
+
+    return animating;
+  }
+
+  return { slots, fades, clear, advance };
+}
+
+type SlotTable = ReturnType<typeof createSlotTable>;
+
+// Keep the existing texture layer and its fade clock when an image changes grids.
+function moveSlot(index: number, from: SlotTable, to: SlotTable) {
+  to.slots[index]!.copy(from.slots[index]!);
+  from.slots[index]!.set(-1, 0);
+
+  const fade = from.fades[index]!;
+  from.fades[index] = to.fades[index]!;
+  to.fades[index] = fade;
+}
+
+export function createTileSlots(overview: OverviewStorage) {
+  const active = createSlotTable();
+  const previous = createSlotTable();
+  const loadedAt = new Array<number>(maxTileSlots).fill(0);
+  const capacity = { value: 0 };
+
   const uniforms = {
-    tileSlots: { value: slots },
+    tileCapacity: capacity,
+    tileSlots: { value: active.slots },
     tileGridSize: { value: new T.Vector2(columns, rows) },
-    previousSlots: { value: previous },
+    previousSlots: { value: previous.slots },
     previousGridSize: { value: new T.Vector2() },
   };
 
-  let capacity = 0;
   let span: TileSpan = 1;
   let previousSpan: TileSpan | undefined;
 
-  function clear(entries: T.Vector2[]) {
-    for (const slot of entries) slot.set(-1, 0);
-  }
-
   function releasePrevious() {
-    clear(previous);
+    overview.release();
+    previous.clear();
     previousSpan = undefined;
     uniforms.previousGridSize.value.set(0, 0);
   }
 
   function releaseIfEmpty() {
-    if (previous.every((entry) => entry.x < 0)) releasePrevious();
+    if (previous.slots.every((entry) => entry.x < 0)) releasePrevious();
   }
 
-  function switchGrid(nextSpan: TileSpan) {
-    const reversing = nextSpan === previousSpan;
-    const visible = slots.some((slot) => slot.y > 0 || isHorizonTile(slot.x));
-
-    // A fast zoom can skip several levels before the first image arrives.
-    // Keep the last visible level while passing through an empty one.
-    if (!visible && !reversing) {
-      clear(slots);
-      return;
+  function retainSharedTiles(nextSpan: TileSpan, wanted: readonly number[]) {
+    for (const slot of active.slots) {
+      if (slot.x < 0) continue;
+      const key = keyOnGrid(slot.x, span, nextSpan);
+      if (key !== undefined && wanted.includes(key)) slot.x = key;
+      else slot.set(-1, 0);
     }
+  }
+
+  function switchGrid(nextSpan: TileSpan, wanted: readonly number[]) {
+    const reversing = nextSpan === previousSpan;
+    const visible = active.slots.some((slot) => slot.y > 0);
+
+    // Keep the last visible level during a fast zoom. A decoded tile can
+    // still be shared with Ride before its first visible frame.
+    if (!visible && !reversing) return retainSharedTiles(nextSpan, wanted);
 
     previousSpan = span;
     uniforms.previousGridSize.value.copy(uniforms.tileGridSize.value);
 
-    for (let i = 0; i < capacity; i++) {
-      const current = slots[i]!;
-      const fallback = previous[i]!;
+    for (let i = 0; i < capacity.value; i++) {
+      const current = active.slots[i]!;
+      const fallback = previous.slots[i]!;
 
       if (reversing && fallback.x >= 0) {
-        current.set(fallback.x, 1);
-        fallback.set(-1, 0);
+        overview.restore(i);
+        moveSlot(i, previous, active);
       } else if (isHorizonTile(current.x)) {
         // Only the native grid can become the previous zoom level. Keep
         // shared overviews in place if the new Globe grid can use them.
         const key = keyOnGrid(current.x, span, nextSpan);
         if (key === undefined) current.set(-1, 0);
-        else current.set(key, 1);
+        else current.x = key;
         fallback.set(-1, 0);
-      } else {
-        fallback.copy(current);
-        current.set(-1, 0);
-      }
+      } else moveSlot(i, active, previous);
     }
 
-    if (!visible) releasePrevious();
-    else releaseIfEmpty();
+    if (!visible || previous.slots.every((entry) => entry.x < 0)) releasePrevious();
+    else overview.release();
   }
 
   function reuseOverviews(wanted: readonly number[]) {
     if (span !== 1 || previousSpan !== horizonSpan) return;
 
-    for (let i = 0; i < capacity; i++) {
-      const fallback = previous[i]!;
-      if (fallback.x < 0) continue;
+    for (let i = 0; i < capacity.value; i++) {
+      const fallback = previous.slots[i]!;
+      if (fallback.x < 0 || overview.hasCopy(i)) continue;
 
       const key = horizonKey(fallback.x);
       if (!wanted.includes(key)) continue;
 
-      slots[i]!.set(key, 1);
-      fallback.set(-1, 0);
+      moveSlot(i, previous, active);
+      active.slots[i]!.x = key;
     }
 
     releaseIfEmpty();
   }
 
   function configure(budget: number, nextSpan: TileSpan, wanted: readonly number[]) {
-    if (capacity !== budget || span !== nextSpan) {
-      if (capacity !== budget) {
-        capacity = budget;
-        clear(slots);
+    if (capacity.value !== budget || span !== nextSpan) {
+      if (capacity.value !== budget) {
+        capacity.value = budget;
+        active.clear();
         releasePrevious();
       } else {
-        switchGrid(nextSpan);
+        switchGrid(nextSpan, wanted);
       }
 
       span = nextSpan;
@@ -119,7 +163,7 @@ export function createTileSlots() {
   }
 
   function isLoaded(id: number) {
-    return slots.some((slot) => slot.x === id);
+    return active.slots.some((slot) => slot.x === id);
   }
 
   function covers(previousId: number, id: number) {
@@ -129,19 +173,21 @@ export function createTileSlots() {
   }
 
   function hasFallback(id: number) {
-    return previous.some((slot) => slot.y > 0 && covers(slot.x, id));
+    return previous.slots.some((slot) => slot.y > 0 && covers(slot.x, id));
   }
 
   function evictionCost(previousId: number, incoming: number, wanted: readonly number[]) {
     if (previousId < 0) return 0;
 
-    // One missing tile outweighs every tile that can finish fading now.
+    // Favor a tile already covered by its replacement over a gap.
     const gapCost = wanted.length + 1;
     let cost = 0;
 
     for (const id of wanted) {
       if (!covers(previousId, id)) continue;
-      cost += id === incoming || isLoaded(id) ? 1 : gapCost;
+      const current = active.slots.find((slot) => slot.x === id);
+      if (current?.y === 1) continue;
+      cost += current || id === incoming ? 1 : gapCost;
     }
 
     return cost;
@@ -151,11 +197,11 @@ export function createTileSlots() {
     let candidate = -1;
     let lowestCost = Infinity;
 
-    for (let i = 0; i < capacity; i++) {
-      if (wanted.includes(slots[i]!.x)) continue;
+    for (let i = 0; i < capacity.value; i++) {
+      if (wanted.includes(active.slots[i]!.x)) continue;
 
       // Protect tiles that still cover a gap, then break ties by age.
-      const cost = evictionCost(previous[i]!.x, incoming, wanted);
+      const cost = overview.hasCopy(i) ? 0 : evictionCost(previous.slots[i]!.x, incoming, wanted);
 
       if (cost < lowestCost || (cost === lowestCost && loadedAt[i]! < loadedAt[candidate]!)) {
         candidate = i;
@@ -166,45 +212,41 @@ export function createTileSlots() {
     return candidate;
   }
 
-  function markLoaded(slot: number, id: number, now: number) {
-    slots[slot]!.set(id, 0);
-    loadedAt[slot] = now;
+  function markLoaded(slot: number, id: number, now: number, wanted: readonly number[], reducedMotion: boolean) {
+    const fallback = previous.slots[slot]!;
 
-    const fallback = previous[slot]!;
-    if (fallback.x < 0) return;
-
-    // Finish any fades that relied on the pixels we just overwrote.
-    for (const current of slots) {
-      if (current.x >= 0 && covers(fallback.x, current.x)) current.y = 1;
+    if (fallback.x >= 0 && !overview.hasCopy(slot)) {
+      if (!reducedMotion && fallback.y > 0 && evictionCost(fallback.x, id, wanted) > 0) {
+        const remaining = wanted.filter((key) => !isLoaded(key)).length;
+        overview.save(slot, remaining);
+      } else {
+        fallback.set(-1, 0);
+        releaseIfEmpty();
+      }
     }
 
-    fallback.set(-1, 0);
-
-    // Stop scanning an empty grid in the fragment shader, even if some
-    // downloads are still pending or never arrive.
-    releaseIfEmpty();
+    active.slots[slot]!.set(id, 0);
+    loadedAt[slot] = now;
+    active.fades[slot]!.reset();
   }
 
   function fadeIn(now: number, reducedMotion: boolean, wanted: readonly number[]) {
-    let animating = false;
+    const animating = active.advance(now, reducedMotion, capacity.value);
+    if (previousSpan === undefined) return animating;
 
-    for (let i = 0; i < capacity; i++) {
-      const slot = slots[i]!;
-      if (slot.x < 0 || slot.y === 1) continue;
-
-      slot.y = reducedMotion ? 1 : T.MathUtils.smoothstep(now - loadedAt[i]!, 0, fadeMs);
-      if (slot.y < 1) animating = true;
+    // A missing tile should only keep the old grid alive if it covers the gap.
+    if (!animating && !wanted.some((id) => !isLoaded(id) && hasFallback(id))) {
+      releasePrevious();
+      return false;
     }
 
-    if (!animating && previousSpan !== undefined && wanted.every(isLoaded)) releasePrevious();
-
-    return animating;
+    return previous.advance(now, reducedMotion, capacity.value) || animating;
   }
 
   return {
     uniforms,
     get capacity() {
-      return capacity;
+      return capacity.value;
     },
     configure,
     isLoaded,

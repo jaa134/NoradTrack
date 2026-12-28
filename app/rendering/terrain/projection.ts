@@ -7,6 +7,20 @@ export interface SurfaceHit {
   footprint: number;
 }
 
+// At the center of the globe, one radian covers focalLength / altitude
+// pixels. Estimate the texture width needed to maintain that scale.
+export function desktopGlobeDetail(radius: number, focalLength: number) {
+  // Fit Earth sits at 3.53 radii. On the first zoom (2.75), let the
+  // 4K map cover smaller globes while larger ones start loading tiles.
+  if (radius < 2.65) return "tiles";
+
+  const worldPixels = (2 * Math.PI * focalLength) / (radius - 1);
+  if (radius < 3.25) return worldPixels >= 4096 ? "tiles" : "global";
+
+  // Large displays can already stretch the 2K base map at Fit Earth.
+  return worldPixels >= 2048 * 1.25 ? "global" : "base";
+}
+
 export function centerFirstSamples(steps: number) {
   const offsets = Array.from({ length: 2 * steps + 1 }, (_, i) => i / steps - 1);
 

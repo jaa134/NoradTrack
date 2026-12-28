@@ -10,7 +10,14 @@ export const tileGrid = {
   horizonAnisotropy: 4,
 } as const;
 
-export const tileBudget = { compact: 4, high: 9 } as const;
+const tileBudget = { compact: 4, high: 9, wide: 16 } as const;
+export const maxTileSlots = tileBudget.wide;
+
+// Use the layout width so temporary render scale changes never clear the cache.
+export function terrainBudget(width: number, compact: boolean, high: boolean) {
+  if (!high) return tileBudget.compact;
+  return !compact && width >= 2048 ? tileBudget.wide : tileBudget.high;
+}
 
 // Each overview covers a square of the original tiles at the same pixel size.
 export const tileSpans = [1, 2, 4, 8] as const;

@@ -2,6 +2,7 @@ import * as T from "three";
 import { makeGlobe } from "./globe";
 import { textureURL } from "./texturePaths";
 import { createTerrainCache } from "./terrain/cache";
+import { createImageryFade } from "./terrain/fade";
 import { cloudObservation } from "./cloudData";
 import type { useTracker } from "../stores/tracker";
 
@@ -54,6 +55,30 @@ export function earthTextures(
   const earth = makeGlobe(maps, terrain);
   const { uniforms } = earth;
 
+  const upgrades = {
+    earth: { fade: createImageryFade(), blend: uniforms.dayBlend },
+    night: { fade: createImageryFade(), blend: uniforms.nightBlend },
+  };
+  const fades = Object.values(upgrades);
+
+  function applyUpgrade(layer: Layer, map: T.Texture) {
+    uniforms[layers[layer].uniform].value = map;
+    if (layer !== "earth" && layer !== "night") return;
+
+    // An upgrade can beat a retry of the base map. Never blend from a blank image.
+    const { fade, blend } = upgrades[layer];
+    fade.reset();
+    blend.value = maps[layer].image ? 0 : 1;
+  }
+
+  function updateFades(now: number, reducedMotion: boolean) {
+    for (const { fade, blend } of fades) {
+      if (blend.value < 1) blend.value = fade.opacity(now, reducedMotion);
+    }
+
+    if (uniforms.dayBlend.value < 1 || uniforms.nightBlend.value < 1) request();
+  }
+
   // Give the catalog and UI priority, even on slow mobile connections. Limit the
   // concurrent image decodes and recover from temporary network interruptions.
   const queue: Array<() => Promise<void>> = [];
@@ -101,7 +126,7 @@ export function earthTextures(
         if (!current()) return;
         map.image = image;
         map.needsUpdate = true;
-        if (upgrade) uniforms[layers[upgrade].uniform].value = map;
+        if (upgrade) applyUpgrade(upgrade, map);
         request();
         return;
       }
@@ -148,6 +173,7 @@ export function earthTextures(
     }
 
     highResolution.clear();
+    uniforms.dayBlend.value = uniforms.nightBlend.value = 1;
   }
 
   function upgrade() {
@@ -223,5 +249,5 @@ export function earthTextures(
     highResolution.forEach((map) => map.dispose());
   }
 
-  return { loadBase, earth, terrain, maps, moonMap, resetTextures, upgrade, weather, dispose };
+  return { loadBase, earth, terrain, maps, moonMap, resetTextures, upgrade, updateFades, weather, dispose };
 }

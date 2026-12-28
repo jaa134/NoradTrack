@@ -41,6 +41,7 @@ export function createTerrainCache(requestFrame: () => void) {
   let span: TileSpan = 1;
   let label = detailLabel(span);
   let settleTimer = 0;
+  let reducedMotion = false;
   let disposed = false;
 
   function currentKey(key: number, requestedSpan: TileSpan, requestedSource: TileSource) {
@@ -60,7 +61,7 @@ export function createTerrainCache(requestFrame: () => void) {
       const id = currentKey(key, requestedSpan, requestedSource);
       if (id === undefined) return;
 
-      layers.upload(image, id, wanted);
+      layers.upload(image, id, wanted, reducedMotion);
       requestFrame();
     } catch {
       // Leave the global map visible and avoid retrying on every frame.
@@ -141,11 +142,15 @@ export function createTerrainCache(requestFrame: () => void) {
       : "Using the global map. Local imagery is unavailable.";
   }
 
+  function updateFades(now: number, reduce: boolean) {
+    reducedMotion = reduce;
+    if (layers.fadeIn(now, reducedMotion, wanted)) requestFrame();
+  }
+
   function update(camera: PerspectiveCamera, frame: TerrainFrame) {
     const selection = selectTiles(camera, frame);
     updateSelection(selection.ids, selection.span, frame.budget);
-
-    if (layers.fadeIn(frame.now, frame.reducedMotion, wanted)) requestFrame();
+    updateFades(frame.now, frame.reducedMotion);
     return status();
   }
 
@@ -155,5 +160,5 @@ export function createTerrainCache(requestFrame: () => void) {
     layers.dispose();
   }
 
-  return { uniforms: layers.uniforms, setSource, update, dispose };
+  return { uniforms: layers.uniforms, setSource, update, updateFades, dispose };
 }

@@ -1,12 +1,19 @@
 uniform sampler2D day;
+uniform sampler2D baseDay;
+uniform sampler2D baseNight;
+uniform float dayBlend;
+uniform float nightBlend;
 uniform highp sampler2DArray tiles;
+uniform highp sampler2DArray previousTiles;
 uniform bool hasLocalTiles;
+uniform int tileCapacity;
 uniform float horizonSpan;
 uniform vec2 tileGridSize;
 uniform vec2 previousGridSize;
 
-// Both grids share one texture array. A negative ID means the layer
-// is unused on this grid. Y holds the tile's fade-in progress.
+// X is the tile ID (-1 for unused). Y holds its fade-in progress.
+// A nonnegative saved layer replaces an overwritten slot on the previous grid.
+uniform float savedLayers[TILE_SLOTS];
 uniform vec2 tileSlots[TILE_SLOTS];
 uniform vec2 previousSlots[TILE_SLOTS];
 
@@ -27,7 +34,7 @@ float neighborOpacity(vec2 tile, TileGrid grid) {
   if (tile.y < 0.0 || tile.y >= grid.size.y) return 0.0;
   float id = grid.firstId + tile.y * grid.size.x + mod(tile.x, grid.size.x);
 
-  for (int i = 0; i < TILE_SLOTS; i++) {
+  for (int i = 0; i < tileCapacity; i++) {
     vec2 slot = slotAt(i, grid);
     if (slot.x == id) return slot.y;
   }
@@ -36,7 +43,7 @@ float neighborOpacity(vec2 tile, TileGrid grid) {
 }
 
 // Only soften edges where neighboring tiles are missing or still fading in.
-float edgeOpacity(vec2 tile, vec2 localUV, float footprint, TileGrid grid) {
+float tileOpacity(vec2 tile, vec2 localUV, float footprint, TileGrid grid, float opacity) {
   // Native Ride tiles blend into a sharper underlay. A narrower transition
   // keeps the foreground crisp when a neighbor does not fit on a phone.
   float width = 0.035 + 0.025 * footprint;
@@ -44,38 +51,41 @@ float edgeOpacity(vec2 tile, vec2 localUV, float footprint, TileGrid grid) {
 
   vec2 edge = min(localUV, 1.0 - localUV);
   vec2 fade = smoothstep(vec2(0.0), vec2(width), edge);
+  vec2 weight = vec2(opacity);
 
+  // Both sides meet at the lower opacity. Multiplying two fades creates a
+  // dark or blurry seam even when the tiles arrive in the same frame.
   if (fade.x < 1.0) {
     vec2 neighbor = tile + vec2(sign(localUV.x - 0.5), 0.0);
-    fade.x = mix(fade.x, 1.0, neighborOpacity(neighbor, grid));
+    weight.x = mix(min(opacity, neighborOpacity(neighbor, grid)), opacity, fade.x);
   }
 
   if (fade.y < 1.0) {
     vec2 neighbor = tile + vec2(0.0, sign(localUV.y - 0.5));
-    fade.y = mix(fade.y, 1.0, neighborOpacity(neighbor, grid));
+    weight.y = mix(min(opacity, neighborOpacity(neighbor, grid)), opacity, fade.y);
   }
 
-  return min(fade.x, fade.y);
+  return min(weight.x, weight.y);
 }
 
 // Near the limb a pixel spans a long strip of ground. Average along
 // that strip to keep adjacent lights separate across the horizon.
-vec4 sampleHorizon(vec3 uv, vec2 dx, vec2 dy) {
+vec4 sampleHorizon(highp sampler2DArray images, vec3 uv, vec2 dx, vec2 dy) {
   const int taps = 8;
   vec3 axis = vec3(dot(dx, dx) >= dot(dy, dy) ? dx : dy, 0.0);
   vec4 total = vec4(0.0);
 
   for (int i = 0; i < taps; i++) {
     float offset = (float(i) + 0.5) / float(taps) - 0.5;
-    total += texture(tiles, uv + axis * offset);
+    total += texture(images, uv + axis * offset);
   }
 
   return total / float(taps);
 }
 
-vec4 sampleTile(vec3 uv, vec2 dx, vec2 dy, float footprint, bool horizon) {
-  if (footprint <= 1.0) return texture(tiles, uv);
-  if (horizon && footprint > 6.0) return sampleHorizon(uv, dx, dy);
+vec4 sampleTile(highp sampler2DArray images, vec3 uv, vec2 dx, vec2 dy, float footprint, bool horizon) {
+  if (footprint <= 1.0) return texture(images, uv);
+  if (horizon && footprint > 6.0) return sampleHorizon(images, uv, dx, dy);
 
   // A rotated four-point filter reduces shimmer in oblique and medium-orbit views.
   float span = smoothstep(1.0, 2.0, footprint);
@@ -83,8 +93,8 @@ vec4 sampleTile(vec3 uv, vec2 dx, vec2 dy, float footprint, bool horizon) {
   vec3 b = vec3((0.375 * dy - 0.125 * dx) * span, 0.0);
 
   return 0.25 * (
-    texture(tiles, uv + a) + texture(tiles, uv - a) +
-    texture(tiles, uv + b) + texture(tiles, uv - b)
+    texture(images, uv + a) + texture(images, uv - a) +
+    texture(images, uv + b) + texture(images, uv - b)
   );
 }
 
@@ -118,16 +128,21 @@ TileSample sampleGrid(vec2 uv, mat2 gradients, TileGrid grid) {
   float id = grid.firstId + tile.y * grid.size.x + tile.x;
   vec2 localUV = position - tile;
 
-  for (int i = 0; i < TILE_SLOTS; i++) {
+  for (int i = 0; i < tileCapacity; i++) {
     vec2 slot = slotAt(i, grid);
     if (slot.x != id) continue;
 
-    float opacity = slot.y * blend * edgeOpacity(tile, localUV, density, grid);
+    float opacity = blend * tileOpacity(tile, localUV, density, grid, slot.y);
 
     // Atlas includes both endpoints of each interval. Sample the shared
     // edge at its texel center so adjacent tiles draw a continuous line.
     if (technical > 0.5) localUV += (0.5 - localUV) / float(TILE_SIZE);
-    vec4 detail = sampleTile(vec3(localUV, float(i)), dx, dy, footprint, horizon);
+    vec4 detail;
+    if (grid.previous && savedLayers[i] >= 0.0) {
+      detail = sampleTile(previousTiles, vec3(localUV, savedLayers[i]), dx, dy, footprint, false);
+    } else {
+      detail = sampleTile(tiles, vec3(localUV, float(i)), dx, dy, footprint, horizon);
+    }
 
     if (technical > 0.5) {
       detail.rgb = atlasColor(detail.rgb, footprint, 0.60);
@@ -150,6 +165,8 @@ vec4 sampleSurface(vec2 uv) {
     base = vec4(atlasOverview(uv), 1.0);
   } else {
     base = vec4(texture2D(day, uv, -0.35).rgb, texture2D(night, uv, -0.35).r);
+    if (dayBlend < 1.0) base.rgb = mix(texture2D(baseDay, uv, -0.35).rgb, base.rgb, dayBlend);
+    if (nightBlend < 1.0) base.a = mix(texture2D(baseNight, uv, -0.35).r, base.a, nightBlend);
   }
 
   if (!hasLocalTiles) return base;

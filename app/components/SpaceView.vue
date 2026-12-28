@@ -10,7 +10,8 @@
   import { canvasGlobe } from "../rendering/canvasGlobe";
   import { auroraPhase, polarPose } from "../rendering/aurora";
   import { earthTextures } from "../rendering/earthTextures";
-  import { tileBudget } from "../rendering/terrain/grid";
+  import { terrainBudget } from "../rendering/terrain/grid";
+  import { desktopGlobeDetail } from "../rendering/terrain/projection";
   import { observationDay } from "../rendering/cloudData";
   import { pointLayer } from "../rendering/pointLayer";
   import type { createRideLabels } from "../rendering/rideLabels";
@@ -35,11 +36,6 @@
   const cloudCycleSeconds = 10 * secondsPerDay;
   const maxDetailSpeed = 60;
   const closeViewRadius = 1.8;
-
-  // From Fit Earth, the first two desktop zoom steps land at 2.75 and
-  // 2.15 Earth radii. Sharpen the global map before adding local tiles.
-  const desktopMapRadius = 2.9;
-  const desktopTileRadius = 2.4;
 
   const pauseLabel = `Local imagery pauses above ${maxDetailSpeed}×.`;
 
@@ -236,28 +232,30 @@
       el.classList.toggle("flip", tmp.x > 0.32);
     }
 
-    function updateTerrain(now: number, planet: boolean, navigating: boolean) {
+    function updateTerrain(now: number, planet: boolean, navigating: boolean, focalLength: number) {
       const radius = camera.position.length();
       const singleGrid = s.mode === "Globe" && !s.cinematic && !s.polarFocus;
       const atlas = s.style === "Atlas" && !!uniforms.atlas.value.image;
       const desktopGlobe = singleGrid && !compact.matches && (planet || atlas);
-      terrain.setSource(s.style);
-      const closeView = s.mode === "Ride" || radius < closeViewRadius;
+      const detail = desktopGlobe ? desktopGlobeDetail(radius, focalLength) : "base";
+      const inTileRange = s.mode === "Ride" || radius < closeViewRadius || detail === "tiles";
 
-      if (closeView || (desktopGlobe && radius < desktopMapRadius)) upgrade();
+      terrain.setSource(s.style);
+      if (inTileRange || detail === "global") upgrade();
+      assets.updateFades(now, reduced.matches);
 
       const fast = Math.abs(s.rate) > maxDetailSpeed;
 
       // Keep the current tiles in place while the camera is moving.
       if (navigating) {
+        terrain.updateFades(now, reduced.matches);
         if (fast) s.detailLabel = pauseLabel;
         return;
       }
 
-      const inTileRange = closeView || (desktopGlobe && radius < desktopTileRadius);
       const localDetail = atlas || (planet && s.earthFX.terrain);
       const enabled = inTileRange && localDetail && !!renderer && !light() && !fast;
-      const budget = high() ? tileBudget.high : tileBudget.compact;
+      const budget = terrainBudget(width, compact.matches, high());
 
       // Draw the base map before allocating tile storage. Compiling the
       // first frame can otherwise consume the entire camera settle interval.
@@ -304,7 +302,7 @@
       }, intervalMs);
     }
 
-    function updateEarthEffects(planet: boolean, simplify: boolean) {
+    function updateEarthEffects(planet: boolean, simplify: boolean, focalLength: number) {
       const effects = s.earthFX;
       const volume = planet && !simplify && s.showClouds && !light() && effects.volume;
 
@@ -322,7 +320,6 @@
       uniforms.storms.value = +(effects.lightning && !reduced.matches && s.showSun && Math.abs(s.rate) <= 1);
 
       // Convert one drawing-buffer pixel to a world-space width at unit depth.
-      const focalLength = canvas.height * camera.projectionMatrix.elements[5]! * 0.5;
       uniforms.stormPixelWidth.value = 1 / focalLength;
 
       const cloudFade = T.MathUtils.smoothstep(2.3 - camera.position.length(), 0, 1.22);
@@ -388,8 +385,9 @@
       const planet = s.style === "Earth" && !showMoon;
       const simplify = adapting && (navigating || quality < 0.85);
 
-      updateTerrain(now, planet, navigating);
-      updateEarthEffects(planet, simplify);
+      const focalLength = canvas.height * camera.projectionMatrix.elements[5]! * 0.5;
+      updateTerrain(now, planet, navigating, focalLength);
+      updateEarthEffects(planet, simplify, focalLength);
       if (spaceScene?.update(camera, sunlight, now, reduced.matches)) request();
 
       if (moonTag.value) {

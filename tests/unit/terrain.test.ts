@@ -3,18 +3,19 @@ import { ImageLoader, PerspectiveCamera } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { normal } from "../../app/lib/orbit";
 import { createTerrainCache, type TerrainCache } from "../../app/rendering/terrain/cache";
+import { imageryFadeMs } from "../../app/rendering/terrain/fade";
 import {
   horizonKey,
   horizonSpan,
   isHorizonTile,
+  terrainBudget,
   tileAddress,
   tileGrid,
   tileIndex,
   tilesOverlap,
   tileSpans,
 } from "../../app/rendering/terrain/grid";
-import { createTileLayers } from "../../app/rendering/terrain/layers";
-import { projectSurface } from "../../app/rendering/terrain/projection";
+import { desktopGlobeDetail, projectSurface } from "../../app/rendering/terrain/projection";
 import { createTileSelector } from "../../app/rendering/terrain/selection";
 import { textureURL, tileURL } from "../../app/rendering/texturePaths";
 
@@ -77,6 +78,38 @@ describe("Terrain selection", () => {
     camera.lookAt(0, 0, 0);
     return camera;
   }
+
+  it("upgrades a large fitted globe and starts tiles when the first zoom stretches the 4K map", () => {
+    const fitted = 3.53;
+    const firstZoom = fitted * 0.78;
+
+    expect(desktopGlobeDetail(fitted, 840)).toBe("base");
+    expect(desktopGlobeDetail(fitted, 1660)).toBe("global");
+    expect(desktopGlobeDetail(3.1, 840)).toBe("global");
+    expect(desktopGlobeDetail(3.1, 1660)).toBe("tiles");
+    expect(desktopGlobeDetail(firstZoom, 840)).toBe("global");
+    expect(desktopGlobeDetail(firstZoom, 1660)).toBe("tiles");
+    expect(desktopGlobeDetail(2.6, 840)).toBe("tiles");
+    expect(desktopGlobeDetail(8, 1660)).toBe("base");
+  });
+
+  it("fits a finer Gulf Coast grid across an ultrawide without raising phone budgets", () => {
+    const camera = globeCamera(-93, 29, 1.306, 3440 / 1440);
+    camera.zoom = 1280 / 1440;
+    camera.updateProjectionMatrix();
+
+    const budget = terrainBudget(3440, false, true);
+    const view = { singleGrid: true, viewportHeight: 1440, budget };
+    const { span, ids } = selectTiles(camera, view);
+
+    expect(span).toBe(2);
+    expect(ids).toContain(tileIndex(-93, 29, span));
+    expect(ids.length).toBeGreaterThan(9);
+    expect(ids.length).toBeLessThanOrEqual(16);
+    expect(terrainBudget(1380, false, true)).toBe(9);
+    expect(terrainBudget(390, true, false)).toBe(4);
+    expect(terrainBudget(2200, true, true)).toBe(9);
+  });
 
   it("reuses the same selection across frames with equivalent views", () => {
     const camera = globeCamera(-93, 29, 1.306);
@@ -386,26 +419,32 @@ describe("Terrain cache", () => {
     expect(createCanvas).toHaveBeenCalledOnce();
   });
 
-  it("fades tiles in once and skips the fade for reduced motion", async () => {
+  it("starts the fade on the first visible frame, even after a long drag, and respects reduced motion", async () => {
     vi.spyOn(ImageLoader.prototype, "loadAsync").mockResolvedValue({} as HTMLImageElement);
     tiles.update(camera, frame);
     await vi.advanceTimersByTimeAsync(240);
 
     const layer = tiles.uniforms.tileSlots.value[0]!;
-    const now = performance.now();
+    const now = performance.now() + 1000;
+    tiles.update(camera, { ...frame, now });
+    expect(layer.y).toBe(0);
     redraw.mockClear();
 
-    tiles.update(camera, { ...frame, now: now + 180 });
+    // Navigation keeps animating the existing selection without picking new tiles.
+    tiles.updateFades(now + imageryFadeMs / 2, false);
     expect(layer.y).toBeCloseTo(0.5);
     expect(redraw).toHaveBeenCalledOnce();
 
-    tiles.update(camera, { ...frame, now: now + 180, reducedMotion: true });
+    tiles.update(camera, { ...frame, now: now + imageryFadeMs / 2, reducedMotion: true });
     expect(layer.y).toBe(1);
     expect(redraw).toHaveBeenCalledOnce();
   });
 
   it("resizes the cache when changing quality and releases it when detail is disabled", async () => {
     const load = vi.spyOn(ImageLoader.prototype, "loadAsync").mockResolvedValue({} as HTMLImageElement);
+    tiles.update(camera, { ...frame, budget: 16 });
+    expect(tiles.uniforms.tiles.value.image.depth).toBe(16);
+    expect(tiles.uniforms.tileCapacity.value).toBe(16);
     tiles.update(camera, { ...frame, budget: 9 });
     expect(tiles.uniforms.tiles.value.image.depth).toBe(9);
 
@@ -413,6 +452,7 @@ describe("Terrain cache", () => {
     await vi.advanceTimersByTimeAsync(240);
     expect(load).toHaveBeenCalledTimes(4);
     expect(tiles.uniforms.tiles.value.image.depth).toBe(4);
+    expect(tiles.uniforms.tileCapacity.value).toBe(4);
     expect(tiles.uniforms.hasLocalTiles.value).toBe(true);
 
     tiles.update(camera, { ...frame, budget: 0 });
@@ -566,36 +606,15 @@ describe("Terrain cache", () => {
     tiles.update(globe, view);
     await vi.advanceTimersByTimeAsync(240);
     const now = performance.now();
-    tiles.update(globe, { ...view, now: now + 180 });
+    tiles.update(globe, { ...view, now });
+    tiles.update(globe, { ...view, now: now + imageryFadeMs / 2 });
     expect(previousSlots.value.some((slot) => slot.x === 101)).toBe(true);
     expect(tileSlots.value.some((slot) => slot.y === 0.5)).toBe(true);
 
-    tiles.update(globe, { ...view, now: now + 360 });
+    tiles.update(globe, { ...view, now: now + imageryFadeMs });
     expect(previousGridSize.value.x).toBe(0);
     expect(previousSlots.value.every((slot) => slot.x === -1)).toBe(true);
     expect(tiles.uniforms.tiles.value).toBe(texture);
-  });
-
-  it("restores the last visible grid when a zoom skips an unloaded level and reverses", () => {
-    const layers = createTileLayers();
-    layers.configure(2, 4);
-    layers.upload({} as HTMLImageElement, 0, [0]);
-    layers.fadeIn(0, true, [0]);
-    const texture = layers.uniforms.tiles.value;
-    const version = texture.version;
-
-    layers.configure(2, 2);
-    layers.configure(2, 1);
-    expect(layers.hasFallback(0)).toBe(true);
-    expect(layers.hasFallback(4)).toBe(false);
-    expect(layers.isLoaded(0)).toBe(false);
-
-    layers.configure(2, 4);
-    expect(layers.isLoaded(0)).toBe(true);
-    expect(layers.uniforms.previousGridSize.value.x).toBe(0);
-    expect(layers.uniforms.tiles.value).toBe(texture);
-    expect(texture.version).toBe(version);
-    layers.dispose();
   });
 
   it("reports the retained overview when detail downloads fail during a zoom", async () => {
@@ -614,26 +633,6 @@ describe("Terrain cache", () => {
     tiles.update(globe, view);
     await vi.advanceTimersByTimeAsync(240);
     expect(tiles.update(globe, view)).toMatch(/previous zoom level/);
-  });
-
-  it("protects the last parent tile in a full cache until both replacements arrive", () => {
-    const layers = createTileLayers();
-    const image = {} as HTMLImageElement;
-    layers.configure(2, 2);
-    layers.upload(image, 0, [0, 1]);
-    layers.upload(image, 1, [0, 1]);
-    layers.fadeIn(0, true, [0, 1]);
-
-    layers.configure(2, 1);
-    layers.upload(image, 0, [0, 1]);
-    expect(layers.uniforms.previousSlots.value[0]!.x).toBe(0);
-    expect(layers.uniforms.tileSlots.value[1]!.x).toBe(0);
-
-    layers.upload(image, 1, [0, 1]);
-    expect(layers.uniforms.tileSlots.value.slice(0, 2).every((slot) => slot.y === 1)).toBe(true);
-    expect(layers.uniforms.previousGridSize.value.x).toBe(0);
-    expect(layers.uniforms.tiles.value.image.depth).toBe(2);
-    layers.dispose();
   });
 
   it("keeps the global map available without a request loop when local tiles fail", async () => {

@@ -1,4 +1,4 @@
-import { expect, type Response } from "@playwright/test";
+import { expect, type Page, type Response } from "@playwright/test";
 import { gzipSync } from "node:zlib";
 import { controls, openTracker, test } from "../e2e/explorer";
 
@@ -81,31 +81,63 @@ for (const device of ["desktop", "phone"] as const) {
   });
 }
 
-test("desktop Globe upgrades the map on the first zoom and loads tiles on the second", async ({ page }) => {
-  await page.setViewportSize({ width: 1380, height: 820 });
-  const textures: string[] = [];
-  const localTiles = () => textures.filter((url) => url.includes("/textures/surface/"));
+function monitorTileUploads(page: Page) {
+  return page.locator("canvas.surface").evaluateHandle((canvas: HTMLCanvasElement) => {
+    const gl = canvas.getContext("webgl2")!;
+    const uploads = { maxDepth: 0 };
 
-  page.on("response", (response) => {
-    if (response.ok() && response.url().includes("/textures/")) textures.push(response.url());
+    // The depth argument counts texture layers. A full empty array upload
+    // can cost nearly 50 MiB before the first ultrawide tile arrives.
+    gl.texSubImage3D = new Proxy(gl.texSubImage3D, {
+      apply(upload, context, args) {
+        if (args[0] === gl.TEXTURE_2D_ARRAY) {
+          const depth = args[7];
+          uploads.maxDepth = Math.max(uploads.maxDepth, depth);
+        }
+
+        return Reflect.apply(upload, context, args);
+      },
+    });
+
+    return uploads;
   });
+}
 
-  await openTracker(page, "?view=Globe&at=2026-12-19T06:10:00.000Z");
-  const { tap } = controls(page);
-  await tap("Fit Earth");
-  await page.waitForLoadState("networkidle");
-  expect(textures.some((url) => url.endsWith("-4096.webp"))).toBe(false);
+for (const screen of [
+  { name: "laptop", width: 1380, height: 820, budget: 9, upgradeAtFit: false },
+  { name: "ultrawide", width: 2560, height: 1080, budget: 16, upgradeAtFit: true },
+]) {
+  test(`${screen.name} Globe upgrades the map before loading local tiles`, async ({ page }) => {
+    await page.setViewportSize({ width: screen.width, height: screen.height });
+    const textures: string[] = [];
+    const localTiles = () => textures.filter((url) => url.includes("/textures/surface/"));
 
-  await page.keyboard.press("Equal");
-  await expect.poll(() => textures.some((url) => url.endsWith("/earth-4096.webp"))).toBe(true);
-  await page.waitForLoadState("networkidle");
-  expect(localTiles()).toHaveLength(0);
+    page.on("response", (response) => {
+      if (response.ok() && response.url().includes("/textures/")) textures.push(response.url());
+    });
 
-  await page.keyboard.press("Equal");
-  await expect.poll(() => localTiles().length).toBeGreaterThan(0);
-  await page.waitForLoadState("networkidle");
-  expect(localTiles().length).toBeLessThanOrEqual(9);
-});
+    await openTracker(page, "?view=Globe&at=2026-12-19T06:10:00.000Z");
+    await controls(page).tap("Fit Earth");
+    await page.waitForLoadState("networkidle");
+    expect(localTiles()).toHaveLength(0);
+
+    if (!screen.upgradeAtFit) {
+      expect(textures.some((url) => url.endsWith("-4096.webp"))).toBe(false);
+      await page.keyboard.press("Equal");
+    }
+
+    await expect.poll(() => textures.some((url) => url.endsWith("/earth-4096.webp"))).toBe(true);
+    await page.waitForLoadState("networkidle");
+    expect(localTiles()).toHaveLength(0);
+
+    const uploads = await monitorTileUploads(page);
+    await page.keyboard.press("Equal");
+    await expect.poll(() => localTiles().length).toBeGreaterThan(0);
+    await page.waitForLoadState("networkidle");
+    expect(localTiles().length).toBeLessThanOrEqual(screen.budget);
+    await expect.poll(() => uploads.jsonValue()).toEqual({ maxDepth: 1 });
+  });
+}
 
 test("Map keeps global imagery visible when detailed tiles are unavailable", async ({ page }) => {
   const requests: string[] = [];
@@ -184,6 +216,7 @@ test("Globe and Ride repaint the canvas in the same frame as every resize", asyn
 test("phone Ride limits local image requests and avoids 4K textures", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const textures: string[] = [];
+  const localTiles = () => textures.filter((url) => url.includes("/textures/surface/"));
   const errors: string[] = [];
 
   page.on("response", (response) => {
@@ -197,12 +230,18 @@ test("phone Ride limits local image requests and avoids 4K textures", async ({ p
     if (message.type() === "error" && /shader|webgl/i.test(message.text())) errors.push(message.text());
   });
 
-  // Freeze the ISS over Los Angeles so every run sees the same coastal lights.
+  // Let Chase finish loading over Los Angeles before measuring the change in coverage.
   await openTracker(page, "?view=Ride&sat=25544&at=2026-12-19T10:57:20.000Z");
-  await controls(page).tap("Down");
-  await expect.poll(() => textures.some((url) => url.endsWith("/surface/344.webp"))).toBe(true);
+  await expect.poll(() => localTiles().some((url) => url.endsWith("/surface/344.webp"))).toBe(true);
   await page.waitForLoadState("networkidle");
-  expect(textures.filter((url) => url.includes("/surface/")).length).toBeLessThanOrEqual(4);
+  const chase = localTiles();
+  expect(chase.length).toBeLessThanOrEqual(4);
+
+  // Down should reuse the shared tiles and fetch only the missing coastal tile.
+  await controls(page).tap("Down");
+  await expect.poll(() => localTiles().length).toBeGreaterThan(chase.length);
+  await page.waitForLoadState("networkidle");
+  expect(localTiles().slice(chase.length)).toEqual([expect.stringMatching(/\/surface\/343\.webp$/)]);
   expect(textures.some((url) => url.endsWith("-4096.webp"))).toBe(false);
   expect(errors).toEqual([]);
 });
