@@ -1,0 +1,120 @@
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-16);
+  text-align: center;
+  background:
+    radial-gradient(ellipse at 10% 0%, #0b646c66, transparent 54%),
+    radial-gradient(ellipse at 100% 95%, #154b9155, transparent 58%),
+    url("/textures/intro-sky.webp") center var(--bg);
+}
+
+.intro-heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.28em;
+  font-size: clamp(30px, 8.4vmin, 62px);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
+.intro-heading img {
+  width: 1.27em;
+  height: 1.27em;
+}
+
+.intro-heading span {
+  color: var(--accent);
+}
+
+.intro-status {
+  position: relative;
+  font-size: clamp(14px, 1.7vmin, 16px);
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  color: #bbd0e0;
+}
+
+.intro-trails {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: #64e9f6;
+
+  /* Keep the dotted orbit clear of the loading text on narrow screens. */
+  mask-image: radial-gradient(max(168px, 31%) 31%, transparent 55%, black);
+}
+
+.intro-satellite {
+  /* Clear both ends of the path, even when a portrait viewport stretches it vertically. */
+  --orbit-length: max(120vw, 92vw + 45vh);
+  --start-offset: calc(-0.37 * var(--orbit-length));
+  --tail-length: clamp(28px, 8vw, 150px);
+
+  stroke: var(--accent);
+  stroke-dashoffset: var(--start-offset);
+}
+
+.intro-south {
+  --start-offset: calc(-0.55 * var(--orbit-length));
+  stroke: #79c9ff;
+}
+
+.intro-tail {
+  /* The last dash ends exactly where the light starts on the next repeat. */
+  stroke-width: 1.8;
+  stroke-dasharray: 0 calc(var(--orbit-length) - var(--tail-length)) var(--tail-length) 0;
+  opacity: 0.7;
+}
+
+.intro-halo,
+.intro-light {
+  stroke-linecap: round;
+  stroke-dasharray: 0 var(--orbit-length);
+}
+
+.intro-halo {
+  stroke-width: 15;
+  opacity: 0.17;
+}
+
+.intro-light {
+  stroke: #eaffff;
+  stroke-width: 7;
+}
+
+.intro-leave-active {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Keep orbit repaints separate from the full-screen star field. */
+  #__nuxt .intro-trails {
+    will-change: transform;
+  }
+
+  #__nuxt .intro-satellite {
+    animation: intro-orbit 5s linear infinite;
+  }
+
+  .intro-leave-active {
+    transition: opacity 300ms ease-out;
+  }
+
+  .intro-leave-to {
+    opacity: 0;
+  }
+}
+
+@keyframes intro-orbit {
+  to {
+    stroke-dashoffset: calc(var(--start-offset) - var(--orbit-length));
+  }
+}

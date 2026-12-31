@@ -21,6 +21,7 @@
   import { views } from "./lib/views";
 
   const s = useTracker();
+  const isLaunching = ref(true);
 
   onMounted(s.start);
   onBeforeUnmount(s.stop);
@@ -38,7 +39,7 @@
     playPause,
     open,
     onMode,
-  } = useExplorerControls(s);
+  } = useExplorerControls(s, isLaunching);
 
   const summary = useTemplateRef<{ element?: HTMLElement }>("summary");
   const sky = useTemplateRef("sky");
@@ -88,7 +89,18 @@
 </script>
 
 <template>
+  <Transition name="intro">
+    <LaunchScreen
+      v-if="isLaunching"
+      :ready="!!s.data || !!s.error"
+      @finish="isLaunching = false"
+    >
+      {{ s.progress }}
+    </LaunchScreen>
+  </Transition>
+
   <main
+    :inert="isLaunching"
     :class="{ clean, collapsed, expanded, exploring, 'has-pass': !!pass, opened: !!s.panel }"
     :data-mode="s.mode"
     @click="closeTimelineOutside"
@@ -362,7 +374,7 @@
     </div>
 
     <aside
-      v-if="s.panel && !clean"
+      v-if="!isLaunching && s.panel && !clean"
       class="drawer glass"
       :class="{ planner: s.panel === 'Passes' }"
       :aria-label="s.panel"

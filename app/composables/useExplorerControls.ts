@@ -1,8 +1,8 @@
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, type Ref } from "vue";
 import type { useTracker, Mode, Panel } from "../stores/tracker";
 import { views } from "../lib/views";
 
-export function useExplorerControls(s: ReturnType<typeof useTracker>) {
+export function useExplorerControls(s: ReturnType<typeof useTracker>, isLaunching: Readonly<Ref<boolean>>) {
   const hiddenControls = ref(false),
     collapsed = ref(false),
     expanded = ref(false);
@@ -74,7 +74,8 @@ export function useExplorerControls(s: ReturnType<typeof useTracker>) {
   }
 
   function handleKey(e: KeyboardEvent) {
-    if (e.defaultPrevented || e.isComposing) return;
+    // The inert explorer blocks its own events, but window still receives shortcuts.
+    if (isLaunching.value || e.defaultPrevented || e.isComposing) return;
 
     if (e.key === "Escape") {
       if (expanded.value) {

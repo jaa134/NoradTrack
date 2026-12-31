@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { defineComponent, h, nextTick, ref } from "vue";
 import * as T from "three";
 import { useTracker } from "../../app/stores/tracker";
+import LaunchScreen from "../../app/components/LaunchScreen.vue";
 import { useCanvas } from "../../app/composables/useCanvas";
 import { useExplorerControls } from "../../app/composables/useExplorerControls";
 import { useExplorerHistory } from "../../app/composables/useExplorerHistory";
@@ -21,6 +22,33 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it("releases the explorer as soon as it is ready and cancels the loading deadline", async () => {
+  vi.useFakeTimers();
+  const intro = mount(LaunchScreen, { props: { ready: false } });
+  expect(intro.emitted("finish")).toBeUndefined();
+
+  await intro.setProps({ ready: true });
+  expect(intro.emitted("finish")).toHaveLength(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("lets the explorer take over after five seconds on a slow connection", () => {
+  vi.useFakeTimers();
+  const intro = mount(LaunchScreen, { props: { ready: false } });
+  vi.advanceTimersByTime(4999);
+  expect(intro.emitted("finish")).toBeUndefined();
+
+  vi.advanceTimersByTime(1);
+  expect(intro.emitted("finish")).toHaveLength(1);
+});
+
+it("cancels the launch deadline on unmount", () => {
+  vi.useFakeTimers();
+  const intro = mount(LaunchScreen, { props: { ready: false } });
+  intro.unmount();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it("coalesces resizes, repaints on visibility and cancels queued work when unmounted", () => {
@@ -98,12 +126,12 @@ it("releases sensors and video when hidden, on page exit and on unmount", () => 
   expect(release).toHaveBeenCalledTimes(3);
 });
 
-function mountControls() {
+function mountControls(isLaunching = ref(false)) {
   const s = useTracker();
   const wrapper = mount(
     defineComponent({
       setup() {
-        return useExplorerControls(s);
+        return useExplorerControls(s, isLaunching);
       },
       template: "<input/>",
     }),
@@ -118,6 +146,22 @@ function mountControls() {
 
   return { s, wrapper, key };
 }
+
+it("activates global shortcuts only once the launch screen clears", () => {
+  const isLaunching = ref(true);
+  const { s, key } = mountControls(isLaunching);
+
+  key(" ", { code: "Space" });
+  key("4");
+  expect(s.live).toBe(true);
+  expect(s.mode).toBe("Globe");
+
+  isLaunching.value = false;
+  key(" ", { code: "Space" });
+  key("4");
+  expect(s.rate).toBe(0);
+  expect(s.mode).toBe("Sky");
+});
 
 it("handles keyboard navigation, ignores typing and removes shortcuts on unmount", async () => {
   const { s, wrapper, key } = mountControls();

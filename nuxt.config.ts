@@ -7,6 +7,7 @@ const imageAlt = "NoradTrack — Live satellite tracking. Glowing satellite path
 export default defineNuxtConfig({
   compatibilityDate: "2025-12-01",
   ssr: false,
+  spaLoadingTemplate: "./spa-loading-template.html",
   devtools: { enabled: false },
   modules: ["@pinia/nuxt"],
   css: ["ol/ol.css", "~/assets/css/main.css"],

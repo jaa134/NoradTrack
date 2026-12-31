@@ -141,6 +141,12 @@ Satellite shares Globe’s WebP files. Save the daytime image as lossy WebP (`VP
 
 [Dark and Light](../app/rendering/basemap/atlas.ts) share a vector layer. The [polygon data](../app/assets/data/atlasPolygons.json) comes from `src/public/data/countries.geo.json` at commit `0487af1`. To regenerate it, flatten the Polygon and MultiPolygon features into a list of polygons, retain their interior rings, clamp coordinates to the world extent, round to four decimal places and remove consecutive duplicate points.
 
+## Launch screen
+
+Nuxt serves the [launch screen](../app/spa-loading-template.html) in the initial HTML. Keep this template valid without JavaScript. [Vue](../app/components/LaunchScreen.vue) reuses it with the catalog status in the default slot. The explorer opens on the first position update or a catalog error. After five seconds it opens even if the catalog is still loading.
+
+The inline SVG fits its orbital paths to the viewport. Non-scaling strokes keep the moving lights round on phones and ultrawide screens. The [animation](../app/assets/css/intro.css) starts when Vue takes over and stays off when the visitor prefers reduced motion.
+
 ## Icons and link previews
 
 The [browser icon](../public/favicon.svg) uses a bold orbit for small tabs. Export it at 16 and 32 px for the PNGs in `public/icons/` and at 16, 32 and 48 px for `public/favicon.ico`. Keep the transparent [header mark](../public/orbit.svg) separate.

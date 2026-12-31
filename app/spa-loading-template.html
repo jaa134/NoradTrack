@@ -1,0 +1,86 @@
+<div
+  class="intro"
+  role="status"
+>
+  <svg
+    class="intro-trails"
+    viewBox="0 0 1000 650"
+    preserveAspectRatio="none"
+    aria-hidden="true"
+    fill="none"
+    stroke="currentColor"
+  >
+    <defs>
+      <path
+        vector-effect="non-scaling-stroke"
+        id="intro-north"
+        d="M -25 363 Q 220 50 1020 91"
+      />
+      <path
+        vector-effect="non-scaling-stroke"
+        id="intro-south"
+        d="M 1025 198 Q 785 583 -25 550"
+      />
+    </defs>
+
+    <use
+      href="#intro-north"
+      opacity=".32"
+    />
+    <use
+      href="#intro-south"
+      opacity=".41"
+    />
+    <path
+      vector-effect="non-scaling-stroke"
+      d="M -47 127 Q 562 147 1020 618"
+      stroke-dasharray="2 7"
+      opacity=".38"
+    />
+    <path
+      vector-effect="non-scaling-stroke"
+      d="M 0 600 Q 566 514 996 -26 M -125 580 Q 565 334 940 -89 M 128 703 Q 637 639 1130 40"
+      opacity=".13"
+    />
+
+    <g class="intro-satellite">
+      <use
+        href="#intro-north"
+        class="intro-tail"
+      />
+      <use
+        href="#intro-north"
+        class="intro-halo"
+      />
+      <use
+        href="#intro-north"
+        class="intro-light"
+      />
+    </g>
+
+    <g class="intro-satellite intro-south">
+      <use
+        href="#intro-south"
+        class="intro-tail"
+      />
+      <use
+        href="#intro-south"
+        class="intro-halo"
+      />
+      <use
+        href="#intro-south"
+        class="intro-light"
+      />
+    </g>
+  </svg>
+
+  <div class="intro-heading">
+    <img
+      src="/orbit.svg"
+      alt=""
+    />
+    <div>Norad<span>Track</span></div>
+  </div>
+
+  <div class="intro-status"><slot>Starting satellite explorer…</slot></div>
+</div>
