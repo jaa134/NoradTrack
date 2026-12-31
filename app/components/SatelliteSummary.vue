@@ -97,6 +97,30 @@
     aria-label="Selected satellite"
     :class="{ opportunity: showForecast, 'pass-guide': preview }"
   >
+    <!-- Keep forecasts above the action row so the buttons stay put as results arrive. -->
+    <button
+      v-if="preview"
+      class="pass-back"
+      :aria-label="'Back to forecasts · ' + instruction + ' · ' + name"
+      @click="s.panel = 'Passes'"
+    >
+      <strong><PhCaretLeft :size="14" /> Forecasts</strong>
+      {{ " " }}
+      <small>{{ instruction }}</small>
+    </button>
+
+    <button
+      v-else-if="showForecast && (nextPass || !s.calculating)"
+      class="opportunity-action"
+      @click="openForecast"
+    >
+      <span v-if="nextPass">
+        {{ clock(nextPass.start.time) }} · {{ compass(nextPass.start.az) }} · {{ Math.round(nextPass.peak.el) }}° peak
+      </span>
+      <span v-else>{{ s.predictionError ? "Forecast unavailable" : "None in 24 hours" }}</span>
+      <strong>{{ nextPass ? "Preview" : "7 days" }} <PhCaretRight :size="14" /></strong>
+    </button>
+
     <div class="selection-row">
       <button
         class="quick"
@@ -172,29 +196,5 @@
         <PhX />
       </button>
     </div>
-
-    <button
-      v-if="preview"
-      class="pass-back"
-      :aria-label="'Back to forecasts · ' + instruction + ' · ' + name"
-      @click="s.panel = 'Passes'"
-    >
-      <strong><PhCaretLeft :size="14" /> Forecasts</strong>
-      {{ " " }}
-      <small>{{ instruction }}</small>
-    </button>
-
-    <button
-      v-else-if="showForecast && (nextPass || !s.calculating)"
-      class="opportunity-action"
-      @click="openForecast"
-    >
-      <span v-if="nextPass"
-        >{{ clock(nextPass.start.time) }} · {{ compass(nextPass.start.az) }} · {{ Math.round(nextPass.peak.el) }}°
-        peak</span
-      >
-      <span v-else>{{ s.predictionError ? "Forecast unavailable" : "None in 24 hours" }}</span>
-      <strong>{{ nextPass ? "Preview" : "7 days" }} <PhCaretRight :size="14" /></strong>
-    </button>
   </section>
 </template>

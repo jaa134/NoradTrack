@@ -433,16 +433,15 @@ test("search and pass highlights leave room for text and dividers", async ({ pag
   await checkDivider(".forecast-entry > .pass");
 });
 
-test("the selection stays in one row across all five views, including a pass preview", async ({ page }) => {
+test("selection controls stay anchored across views and pass previews", async ({ page, browserName }) => {
   const { tap, observe, reachable, mobile } = controls(page);
   await openTracker(page);
   const card = page.getByRole("region", { name: "Selected satellite" });
   const row = card.locator(".selection-row");
 
-  async function gapToTimeline() {
-    // Desktop anchors the card. On phones the action row itself stays put, too.
-    const anchor = mobile ? row : card;
-    return anchor.evaluate((element) => {
+  function gapToTimeline() {
+    // Measure the controls themselves. The card stays anchored even when its contents shift.
+    return row.evaluate((element) => {
       const timeline = document.querySelector("footer")!.getBoundingClientRect();
       return timeline.top - element.getBoundingClientRect().bottom;
     });
@@ -474,9 +473,17 @@ test("the selection stays in one row across all five views, including a pass pre
   await checkCard();
   await observe();
   if (mobile) await page.setViewportSize({ width: 375, height: 667 });
-  await expect(card.locator(".opportunity-action")).toBeVisible();
+
+  const forecast = card.locator(".opportunity-action");
+  await expect(forecast).toBeVisible();
   await checkCard();
-  await card.locator(".opportunity-action").click();
+
+  // WebKit on macOS uses Option+Tab to include buttons in keyboard navigation.
+  const macWebKit = browserName === "webkit" && process.platform === "darwin";
+  await forecast.press(macWebKit ? "Alt+Tab" : "Tab");
+  await expect(row.locator(".quick")).toBeFocused();
+
+  await forecast.click();
   await expect(card.getByRole("button", { name: "Follow satellite" })).toBeVisible();
   if (mobile) await page.setViewportSize({ width: 568, height: 320 });
   await checkCard();
