@@ -18,12 +18,16 @@ test.beforeEach(async ({ page }) => {
   await tap("Finder");
 });
 
-async function orient(page: Page, alpha: number | null, compass?: { heading: number; accuracy: number }) {
+async function orient(
+  page: Page,
+  alpha: number | null,
+  compass?: { heading: number; accuracy: number; elevation?: number },
+) {
   await page.evaluate(
     ({ alpha, compass }) => {
       const event = new DeviceOrientationEvent("deviceorientation", {
         alpha,
-        beta: alpha == null ? null : 114,
+        beta: alpha == null ? null : 90 + (compass?.elevation ?? 24),
         gamma: 0,
       });
       if (compass)
@@ -190,41 +194,57 @@ async function openUpcomingPass(page: Page) {
   return { start, end };
 }
 
-function guidancePixels(page: Page, region: "center" | "left") {
-  return page.locator(".finder canvas").evaluate((canvas: HTMLCanvasElement, region) => {
-    const ctx = canvas.getContext("2d")!;
-    const { width, height } = canvas;
-    const scale = width / canvas.clientWidth;
-    const { data } =
-      region === "left"
-        ? ctx.getImageData(0, 0, 60 * scale, height)
-        : ctx.getImageData(width / 2 - 16, height / 2 - 16, 32, 32);
-
-    // Count the mint marker or arrow, excluding the white aiming ring and sky labels.
-    let count = 0;
-
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i] === 119 && data[i + 1] === 255 && data[i + 2] === 218 && data[i + 3] === 255) count++;
-    }
-
-    return count;
-  }, region);
+async function finderAim(page: Page) {
+  const aim = await page.locator(".aim-label").innerText();
+  const angles = aim.match(/(\d+)° · (-?\d+)°/);
+  if (!angles) throw new Error("Expected a compass bearing and elevation in " + aim);
+  return { heading: Number(angles[1]), elevation: Number(angles[2]) };
 }
 
-// Chart and Finder use the same colors for the traveled and predicted parts of the pass.
-function pathStrokes(page: Page) {
+// Read both the path and the guidance from the same frame during a turn.
+function skyOverlay(page: Page) {
   return page.locator(".finder canvas, .sky-surface").evaluate((canvas: HTMLCanvasElement) => {
-    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    const { width, height } = canvas;
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, width, height);
+    const scale = width / canvas.clientWidth;
     let solid = 0,
-      dashed = 0;
+      dashed = 0,
+      center = 0,
+      left = 0,
+      right = 0;
 
     for (let i = 0; i < data.length; i += 4) {
+      // Chart and Finder share the same colors for traveled and predicted paths.
       if (data[i] === 88 && data[i + 1] === 233 && data[i + 2] === 201) solid++;
       if (data[i] === 177 && data[i + 1] === 255 && data[i + 2] === 236) dashed++;
+
+      // Only the target and its arrow use opaque mint. On wide screens the
+      // arrow can reach the upper or lower edge before it reaches either side.
+      if (data[i] !== 119 || data[i + 1] !== 255 || data[i + 2] !== 218 || data[i + 3] !== 255) continue;
+
+      const x = (i / 4) % width;
+      const y = Math.floor(i / 4 / width);
+
+      if (Math.abs(x - width / 2) < 16 * scale && Math.abs(y - height / 2) < 16 * scale) center++;
+
+      if (x < 60 * scale || x > width - 60 * scale || Math.abs(y - height / 2) > height / 4) {
+        if (x < width / 2) left++;
+        else right++;
+      }
     }
 
-    return { solid: solid > 5, dashed: dashed > 5 };
+    return {
+      solid: solid > 5,
+      dashed: dashed > 5,
+      centered: center > 60,
+      leftArrow: left > 60,
+      rightArrow: right > 60,
+    };
   });
+}
+
+function expectOverlay(page: Page, expected: Partial<Awaited<ReturnType<typeof skyOverlay>>>) {
+  return expect.poll(() => skyOverlay(page)).toMatchObject(expected);
 }
 
 test("a paused pass repaints its path after the layer is toggled in Chart", async ({ page }) => {
@@ -235,13 +255,13 @@ test("a paused pass repaints its path after the layer is toggled in Chart", asyn
   const time = page.getByLabel("Pass time");
   const peak = await time.inputValue();
   const visible = { solid: true, dashed: true };
-  await expect.poll(() => pathStrokes(page)).toEqual(visible);
+  await expectOverlay(page, visible);
 
   for (const enabled of [false, true]) {
     await tap("Layer settings");
     await page.getByLabel("Selected satellite path").setChecked(enabled);
     await tap("Close panel");
-    await expect.poll(() => pathStrokes(page)).toEqual(enabled ? visible : { solid: false, dashed: false });
+    await expectOverlay(page, enabled ? visible : { solid: false, dashed: false });
     await expect(time).toHaveValue(peak);
   }
 });
@@ -262,12 +282,34 @@ test("Finder follows the paused preview from the dashed start to the solid end",
     await expect(marks.nth(index)).toHaveAttribute("aria-pressed", "true");
     await tap("Finder");
     await expect(page.locator(".finder-subject small")).toHaveText(/^Preview · \d\d:\d\d$/);
-    await expect.poll(() => pathStrokes(page)).toEqual(expected);
+    await expectOverlay(page, expected);
     await tap("Exit finder");
   }
 });
 
-test("Finder points back to the start when the phone turns away hours before a pass", async ({ page }) => {
+test("Finder keeps the parts of the ISS path above the horizon before rise and after set", async ({ page }) => {
+  const { tap, button } = controls(page);
+  await tap("Exit finder");
+  const now = await page.evaluate(() => Date.now());
+  const time = page.getByLabel("Time relative to now in minutes");
+
+  // The ISS crosses the northern sky over Denver around 13:27 UTC.
+  for (const [when, expected] of [
+    ["2026-12-20T13:20Z", { solid: false, dashed: true }],
+    ["2026-12-20T13:35Z", { solid: true, dashed: false }],
+  ] as const) {
+    await tap("Expand timeline");
+    await time.fill(String((Date.parse(when) - now) / 60_000));
+    await page.keyboard.press("Escape");
+    await tap("Finder");
+    await expect(page.locator(".finder-status")).toContainText("Below the horizon");
+    await expect(button("Center target")).toBeHidden();
+    await expectOverlay(page, expected);
+    await tap("Exit finder");
+  }
+});
+
+test("Finder keeps the visible route alongside the arrow to the offscreen start", async ({ page }) => {
   const { tap, mobile, button } = controls(page);
   if (mobile) await page.setViewportSize({ width: 320, height: 568 });
 
@@ -277,21 +319,24 @@ test("Finder points back to the start when the phone turns away hours before a p
   await tap("Camera");
   await expect(button("Stop")).toBeVisible();
   await expect(timer).toBeInViewport({ ratio: 1 });
-  await expect.poll(() => guidancePixels(page, "center")).toBeGreaterThan(60);
-  await expect.poll(() => pathStrokes(page)).toEqual({ solid: false, dashed: true });
+  await expectOverlay(page, { centered: true, solid: false, dashed: true });
 
-  // Turn a quarter turn clockwise from the predicted bearing, putting the start on the left.
   const aim = page.locator(".aim-label");
-  const bearing = Number((await aim.innerText()).match(/(\d+)°/)![1]);
+  const { heading } = await finderAim(page);
   await tap("Compass");
   await expect(aim).toContainText("Waiting for compass");
   await orient(page, 0);
   await expect(aim).toContainText("Relative motion");
-  await expect.poll(() => pathStrokes(page)).toEqual({ solid: false, dashed: false });
-  await orient(page, 0, { heading: (bearing + 90) % 360, accuracy: 5 });
+  await expectOverlay(page, { solid: false, dashed: false });
+
+  // Look along the ISS pass. The start is off the left edge, but the route crosses the frame.
+  await orient(page, 0, { heading: (heading + 40) % 360, accuracy: 5 });
   await expect(aim).toContainText("Device compass");
-  await expect.poll(() => guidancePixels(page, "left")).toBeGreaterThan(60);
-  await expect.poll(() => guidancePixels(page, "center")).toBe(0);
+  await expectOverlay(page, { leftArrow: true, centered: false, solid: false, dashed: true });
+
+  // Turn away from the entire pass. No route should be drawn across the sky.
+  await orient(page, 0, { heading: (heading + 140) % 360, accuracy: 5 });
+  await expectOverlay(page, { solid: false, dashed: false });
   await expect(timer).toHaveText(before);
 });
 
@@ -302,8 +347,7 @@ test("Finder guides the same predicted sighting through its live phases", async 
   const timer = page.getByRole("timer");
   await expect(phase).toHaveText("Upcoming");
   await expect(button("Center target")).toBeVisible();
-  await expect.poll(() => guidancePixels(page, "center")).toBeGreaterThan(60);
-  await expect.poll(() => pathStrokes(page)).toEqual({ solid: false, dashed: true });
+  await expectOverlay(page, { centered: true, solid: false, dashed: true });
 
   await page.clock.setFixedTime(new Date(start - 17 * 60 * 60_000 + 1000));
   await expect(timer).toHaveText("Starts in 16h 59m 59s");
@@ -311,7 +355,7 @@ test("Finder guides the same predicted sighting through its live phases", async 
   await page.clock.setFixedTime(new Date(start - 5 * 60_000));
   await expect(phase).toHaveText("Approaching");
   await expect(timer).toHaveText("Starts in 5m 00s");
-  await expect.poll(() => guidancePixels(page, "center")).toBeGreaterThan(60);
+  await expectOverlay(page, { centered: true });
   await expect(button("Center target")).toBeVisible();
 
   await page.clock.setFixedTime(new Date(start - 1000));
@@ -324,25 +368,35 @@ test("Finder guides the same predicted sighting through its live phases", async 
   await page.clock.setFixedTime(new Date((start + end) / 2));
   await expect(phase).toHaveText("Visible now");
   await expect(page.locator(".finder-status")).toContainText("Estimated visibility");
-  await expect.poll(() => guidancePixels(page, "center")).toBe(0);
+  await expectOverlay(page, { centered: false });
   await tap("Center target");
-  await expect.poll(() => guidancePixels(page, "center")).toBeGreaterThan(60);
-  await expect.poll(() => pathStrokes(page)).toEqual({ solid: true, dashed: true });
+  await expectOverlay(page, { centered: true, solid: true, dashed: true });
 
   await tap("Finder settings");
   const path = page.getByRole("checkbox", { name: "Satellite path" });
   await path.uncheck();
-  await expect.poll(() => pathStrokes(page)).toEqual({ solid: false, dashed: false });
+  await expectOverlay(page, { solid: false, dashed: false });
   await path.check();
   await tap("Finder settings");
-  await expect.poll(() => pathStrokes(page)).toEqual({ solid: true, dashed: true });
+  await expectOverlay(page, { solid: true, dashed: true });
+
+  // Hold the compass on the mid-pass bearing as the satellite leaves the frame.
+  const aim = await finderAim(page);
+  await tap("Compass");
+  await orient(page, 0, { ...aim, accuracy: 5 });
+  await expect(page.locator(".aim-label")).toContainText("Device compass");
+  await expectOverlay(page, { centered: true, solid: true, dashed: true });
+
+  await page.clock.setFixedTime(new Date(end - 1000));
+  await expect(timer).toHaveText("0m 01s left");
+  await expectOverlay(page, { rightArrow: true, centered: false, solid: true, dashed: false });
+  await tap("Compass");
 
   await page.clock.setFixedTime(new Date(end + 1000));
   await expect(phase).toHaveText("Pass complete");
-  await expect.poll(() => pathStrokes(page)).toEqual({ solid: true, dashed: false });
+  await expectOverlay(page, { solid: true, dashed: false, centered: false, leftArrow: false, rightArrow: false });
   await expect(timer).toBeHidden();
   await expect(button("Center target")).toBeHidden();
-  await expect.poll(() => guidancePixels(page, "center")).toBe(0);
 
   await page.clock.setFixedTime(new Date(end + 21000));
   await expect(phase).not.toHaveText("Pass complete");

@@ -68,7 +68,9 @@ In Sky, set an observation point, select a satellite and choose Finder. The simu
 - **Visible now** tracks the moving object and counts down the remaining time. Visibility is an estimate. Clouds, terrain and local light can still obscure the satellite.
 - **Pass complete** shows the finished path for 20 seconds after the window closes. Finder then returns to the sky or shows the next opportunity.
 
-The dashed line shows the predicted route ahead. The solid line shows the part already traveled. The two meet at the satellite marker. The path uses the same direction reference as the marker and is hidden when only tilt is available or the signal is paused. **Satellite path** in Finder settings shares the selected path setting with Layers.
+The dashed line shows the predicted route ahead. The solid line shows the part already traveled. The two meet at the satellite marker. When the marker moves offscreen, the arrow points back to it and any part of the route in view stays visible.
+
+Finder hides the path when only tilt is available or the signal is paused. **Satellite path** in Finder settings shares the selected path setting with Layers.
 
 Camera and Compass each require an explicit action. Camera switches to the live device clock, requests video only and draws the sky locally over the feed. Closing Finder or hiding the page stops the tracks and orientation listeners. For a phone, use a top-level HTTPS page. Availability depends on browser permissions and device sensors. Manual pointing stays available when access is denied.
 

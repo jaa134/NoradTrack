@@ -257,9 +257,10 @@
       }
     }
 
-    if (!relative && status.value !== "interrupted" && (position || phase.value === "Pass complete")) {
+    if (!relative && status.value !== "interrupted") {
       const split = position && !guide.value.isStart ? position.time : s.time;
-      drawFinderPath(ctx, path.value, locate, split, projected);
+      const marker = layout?.kind === "marker" ? projected : null;
+      drawFinderPath(frame, path.value, locate, split, marker);
     }
 
     drawFinderRing(ctx, w / 2, h / 2, 19, "#e1f7ffab");
